@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, KeyRound, Layers, ListChecks, X } from "lucide-react";
 import type { UploadedFileRef } from "@/lib/schema";
 import { quizPercent, saveKit, useHistory } from "@/lib/store";
+import { dueCards, useToday } from "@/lib/srs";
 import { ApiError, discardUploads, generateKit, uploadFiles } from "@/lib/upload";
 import { defaultBackoffSeconds, MAX_AUTO_RETRIES } from "@/lib/retry";
 import { getUserKey, setUserKey, useHasUserKey } from "@/lib/user-key";
@@ -14,6 +15,19 @@ import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateL
 import { UploadZone, type PendingFile } from "./UploadZone";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from "./Workspace";
 
+/** Number of flashcards due today, shown next to a kit in the sidebar. */
+function DueBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      title={`${count} flashcard${count === 1 ? "" : "s"} due`}
+      className="ml-auto shrink-0 rounded-full bg-accent-soft px-1.5 text-xs tabular-nums text-accent"
+    >
+      {count}
+    </span>
+  );
+}
+
 /** Waiting out a 429/503 before the next automatic attempt. */
 type RetryWait = { deadline: number; totalSeconds: number; attempt: number };
 
@@ -22,6 +36,7 @@ type Fallback = { message: string; reason: FallbackReason };
 
 export function StudyStudio() {
   const history = useHistory();
+  const today = useToday();
   const hasUserKey = useHasUserKey();
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -246,7 +261,8 @@ export function StudyStudio() {
                         k.id === activeId ? "bg-accent-soft text-ink" : "text-muted"
                       }`}
                     >
-                      <span className="truncate">{k.kit.title}</span>
+                      <span className="min-w-0 flex-1 truncate">{k.kit.title}</span>
+                      <DueBadge count={dueCards(k.kit.flashcards, k.srs, today).length} />
                       {quizPercent(k.quizResult) != null && (
                         <span className="ml-auto shrink-0 text-xs tabular-nums">
                           {quizPercent(k.quizResult)}%

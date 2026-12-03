@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { StudyKit } from "./schema";
+import { localDay, schedule, type CardSchedule, type Rating } from "./srs";
 
 /** Latest full-exam result. Retakes update missedIds and leave the score as-is. */
 export type QuizResult = {
@@ -28,6 +29,8 @@ export type SavedKit = {
   quizResult?: QuizResult;
   /** Learning point id (e.g. "LP-1") -> latest mini-quiz score. */
   mastery?: Record<string, PointScore>;
+  /** Flashcard id -> spaced-repetition schedule. Missing = never studied (due now). */
+  srs?: Record<string, CardSchedule>;
 };
 
 export const MASTERY_THRESHOLD = 80;
@@ -171,6 +174,19 @@ export function recordMastery(kitId: string, scores: Record<string, Omit<PointSc
       }
       return { ...k, mastery };
     }),
+  );
+}
+
+/** Reschedules one flashcard after the student rates how well they knew it. */
+export function recordCardReview(kitId: string, cardId: string, rating: Rating) {
+  const now = Date.now();
+  const today = localDay(new Date(now));
+  writeHistory(
+    readHistory().map((k) =>
+      k.id !== kitId
+        ? k
+        : { ...k, srs: { ...k.srs, [cardId]: schedule(k.srs?.[cardId], rating, today, now) } },
+    ),
   );
 }
 

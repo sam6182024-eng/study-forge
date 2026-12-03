@@ -1,26 +1,278 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Flag, Keyboard, RotateCcw } from "lucide-react";
+import {
+  CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  Keyboard,
+  Layers,
+  RotateCcw,
+} from "lucide-react";
 import type { Flashcard } from "@/lib/schema";
-import { toggleReview } from "@/lib/store";
+import { recordCardReview, toggleReview, type SavedKit } from "@/lib/store";
+import {
+  daysBetween,
+  describeDays,
+  dueCards,
+  intervalFor,
+  nextDueDay,
+  shortDays,
+  useToday,
+  type Rating,
+} from "@/lib/srs";
 
-type Props = {
+type Mode = "due" | "all" | "review";
+
+/** Ignore shortcuts while typing in a field. */
+function typing(e: KeyboardEvent) {
+  return (e.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]");
+}
+
+export function FlashcardsTab({ saved }: { saved: SavedKit }) {
+  const cards = saved.kit.flashcards;
+  const today = useToday();
+  const due = dueCards(cards, saved.srs, today);
+  const [mode, setMode] = useState<Mode>("due");
+  // Bumped to start a fresh due session (new queue snapshot).
+  const [session, setSession] = useState(0);
+
+  const options: { value: Mode; label: string }[] = [
+    { value: "due", label: `Due (${due.length})` },
+    { value: "all", label: `All (${cards.length})` },
+    { value: "review", label: `Needs Review (${saved.review.length})` },
+  ];
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <div className="flex rounded-lg border border-line bg-bg/60 p-1 text-sm sm:w-fit">
+        {options.map((opt) => (
+          <button
+            key={opt.value}
+            onClick={() => {
+              setMode(opt.value);
+              setSession((s) => s + 1);
+            }}
+            className={`flex-1 rounded-md px-3 py-1.5 whitespace-nowrap transition sm:flex-none ${
+              mode === opt.value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "due" ? (
+        <DueSession
+          key={session}
+          saved={saved}
+          initialQueue={due.map((c) => c.id)}
+          today={today}
+          onRestart={() => setSession((s) => s + 1)}
+          onBrowse={() => setMode("all")}
+        />
+      ) : (
+        <BrowseDeck
+          key={mode}
+          kitId={saved.id}
+          deck={mode === "review" ? cards.filter((c) => saved.review.includes(c.id)) : cards}
+          review={saved.review}
+          emptyReview={mode === "review"}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------------- due session: flip, then rate ---------------- */
+
+const RATINGS: { rating: Rating; label: string; key: string; style: string }[] = [
+  {
+    rating: "again",
+    label: "Again",
+    key: "1",
+    style: "border-bad/40 bg-bad-soft text-bad hover:border-bad/70",
+  },
+  {
+    rating: "good",
+    label: "Good",
+    key: "2",
+    style: "border-line bg-surface text-ink hover:bg-surface-2",
+  },
+  {
+    rating: "easy",
+    label: "Easy",
+    key: "3",
+    style: "border-good/40 bg-good-soft text-good hover:border-good/70",
+  },
+];
+
+function DueSession({
+  saved,
+  initialQueue,
+  today,
+  onRestart,
+  onBrowse,
+}: {
+  saved: SavedKit;
+  initialQueue: string[];
+  today: string;
+  onRestart: () => void;
+  onBrowse: () => void;
+}) {
+  const cards = saved.kit.flashcards;
+  // A snapshot taken when the session starts, so rated cards don't reshuffle the deck.
+  const [queue, setQueue] = useState(initialQueue);
+  const [reviewed, setReviewed] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  const card = cards.find((c) => c.id === queue[0]);
+  const box = card ? (saved.srs?.[card.id]?.box ?? 0) : 0;
+
+  const rate = useCallback(
+    (rating: Rating) => {
+      if (!card) return;
+      recordCardReview(saved.id, card.id, rating);
+      setReviewed((n) => n + 1);
+      setFlipped(false);
+      // "Again" comes back at the end of this session; the others are done for now.
+      setQueue((q) => (rating === "again" ? [...q.slice(1), q[0]] : q.slice(1)));
+    },
+    [card, saved.id],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e) || !card) return;
+      if (e.key === " " || e.code === "Space") {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (flipped) {
+        const match = RATINGS.find((r) => r.key === e.key);
+        if (match) {
+          e.preventDefault();
+          rate(match.rating);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [card, flipped, rate]);
+
+  if (!card) {
+    const stillDue = dueCards(cards, saved.srs, today).length;
+    const next = nextDueDay(cards, saved.srs, today);
+    return (
+      <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-center">
+        <CalendarCheck className="mx-auto size-8 text-good" />
+        <p className="mt-3 text-lg font-medium">
+          {reviewed > 0 ? "Session done" : "All caught up"}
+        </p>
+        <p className="mt-1 text-sm text-muted">
+          {reviewed > 0 && `You reviewed ${reviewed} card${reviewed === 1 ? "" : "s"}. `}
+          {stillDue > 0
+            ? `${stillDue} card${stillDue === 1 ? " is" : "s are"} due now.`
+            : next
+              ? `Next card due ${describeDays(daysBetween(today, next))}.`
+              : "No cards are scheduled."}
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {stillDue > 0 && (
+            <button
+              onClick={onRestart}
+              className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
+            >
+              <RotateCcw className="size-4" /> Study due cards
+            </button>
+          )}
+          <button
+            onClick={onBrowse}
+            className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm transition hover:bg-surface-2"
+          >
+            <Layers className="size-4" /> Browse all cards
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const total = reviewed + queue.length;
+  const flagged = saved.review.includes(card.id);
+
+  return (
+    <>
+      <div className="mt-4 flex items-center justify-between text-sm text-muted">
+        <span>{box === 0 ? "New card" : `Box ${box} of 5`}</span>
+        <span className="tabular-nums">{queue.length} left</span>
+      </div>
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-2">
+        <div
+          className="h-full rounded-full bg-accent transition-all duration-300"
+          style={{ width: `${(reviewed / total) * 100}%` }}
+        />
+      </div>
+
+      <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <FlagButton kitId={saved.id} cardId={card.id} flagged={flagged} />
+        {!flipped ? (
+          <button
+            onClick={() => setFlipped(true)}
+            className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
+          >
+            Show answer
+          </button>
+        ) : (
+          <div className="flex gap-2">
+            {RATINGS.map(({ rating, label, style }) => (
+              <button
+                key={rating}
+                onClick={() => rate(rating)}
+                className={`flex flex-col items-center rounded-lg border px-4 py-1.5 text-sm font-medium transition ${style}`}
+              >
+                {label}
+                <span className="text-xs font-normal tabular-nums opacity-80">
+                  {shortDays(intervalFor(box, rating))}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <p className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
+        <Keyboard className="size-3.5" />
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">1</kbd>
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">2</kbd>
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">3</kbd> again /
+        good / easy
+      </p>
+    </>
+  );
+}
+
+/* ---------------- browse: all cards or flagged ones ---------------- */
+
+function BrowseDeck({
+  kitId,
+  deck,
+  review,
+  emptyReview,
+}: {
   kitId: string;
-  cards: Flashcard[];
+  deck: Flashcard[];
   review: string[];
-};
-
-export function FlashcardsTab({ kitId, cards, review }: Props) {
-  const [onlyReview, setOnlyReview] = useState(false);
+  emptyReview: boolean;
+}) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  const deck = onlyReview ? cards.filter((c) => review.includes(c.id)) : cards;
   // Clamp during render so un-flagging the last card in the filter never leaves us out of range.
   const safeIndex = Math.min(index, Math.max(deck.length - 1, 0));
   const card = deck[safeIndex];
-  const flagged = card ? review.includes(card.id) : false;
 
   const go = useCallback(
     (delta: number) => {
@@ -33,8 +285,7 @@ export function FlashcardsTab({ kitId, cards, review }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (el.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (typing(e)) return;
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         setFlipped((f) => !f);
@@ -50,130 +301,127 @@ export function FlashcardsTab({ kitId, cards, review }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
 
-  return (
-    <div className="mx-auto max-w-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex rounded-lg border border-line bg-bg/60 p-1 text-sm">
-          {[
-            { value: false, label: `All (${cards.length})` },
-            { value: true, label: `Needs Review (${review.length})` },
-          ].map((opt) => (
-            <button
-              key={opt.label}
-              onClick={() => {
-                setOnlyReview(opt.value);
-                setIndex(0);
-                setFlipped(false);
-              }}
-              className={`rounded-md px-3 py-1.5 transition ${
-                onlyReview === opt.value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+  if (!card) {
+    return (
+      <div className="mt-6 grid h-72 place-items-center rounded-2xl border border-dashed border-line text-center text-sm text-muted">
+        <div>
+          <Flag className="mx-auto mb-2 size-6" />
+          {emptyReview ? (
+            <>
+              No cards flagged for review yet.
+              <br />
+              Flag tricky cards while studying to drill them here.
+            </>
+          ) : (
+            "This kit has no flashcards."
+          )}
         </div>
-        {deck.length > 0 && (
-          <span className="text-sm tabular-nums text-muted">
-            Card {safeIndex + 1} of {deck.length}
-          </span>
-        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="mt-4 flex justify-end text-sm tabular-nums text-muted">
+        Card {safeIndex + 1} of {deck.length}
+      </div>
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-2">
+        <div
+          className="h-full rounded-full bg-accent transition-all duration-300"
+          style={{ width: `${((safeIndex + 1) / deck.length) * 100}%` }}
+        />
       </div>
 
-      {deck.length > 0 && (
-        <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-2">
-          <div
-            className="h-full rounded-full bg-accent transition-all duration-300"
-            style={{ width: `${((safeIndex + 1) / deck.length) * 100}%` }}
-          />
-        </div>
-      )}
+      <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
 
-      {!card ? (
-        <div className="mt-6 grid h-72 place-items-center rounded-2xl border border-dashed border-line text-center text-sm text-muted">
-          <div>
-            <Flag className="mx-auto mb-2 size-6" />
-            No cards flagged for review yet.
-            <br />
-            Flag tricky cards while studying to drill them here.
-          </div>
-        </div>
-      ) : (
-        <>
+      <div className="mt-5 flex items-center justify-between gap-2">
+        <button
+          onClick={() => go(-1)}
+          className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+        >
+          <ChevronLeft className="size-4" /> Previous
+        </button>
+        <div className="flex gap-2">
           <button
             onClick={() => setFlipped((f) => !f)}
-            aria-label={flipped ? "Show question" : "Show answer"}
-            className="group mt-6 block h-72 w-full perspective-[1400px] outline-none sm:h-80"
+            aria-label="Flip card"
+            className="rounded-lg border border-line bg-surface p-2 text-muted transition hover:bg-surface-2 hover:text-ink"
           >
-            <div
-              className={`relative h-full w-full transition-transform duration-500 ease-out transform-3d ${
-                flipped ? "rotate-y-180" : ""
-              }`}
-            >
-              <div className="absolute inset-0 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-sm backface-hidden group-focus-visible:ring-2 group-focus-visible:ring-accent">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                  Question
-                </span>
-                <p className="m-auto max-h-full overflow-y-auto text-center text-xl leading-relaxed font-medium">
-                  {card.front}
-                </p>
-                <span className="text-center text-xs text-muted">Click or press Space to flip</span>
-              </div>
-              <div className="absolute inset-0 flex rotate-y-180 flex-col rounded-2xl border border-accent/40 bg-accent-soft p-6 shadow-sm backface-hidden">
-                <span className="text-xs font-medium uppercase tracking-wider text-accent">
-                  Answer
-                </span>
-                <p className="m-auto max-h-full overflow-y-auto text-center text-lg leading-relaxed">
-                  {card.back}
-                </p>
-              </div>
-            </div>
+            <RotateCcw className="size-4" />
           </button>
+          <FlagButton kitId={kitId} cardId={card.id} flagged={review.includes(card.id)} />
+        </div>
+        <button
+          onClick={() => go(1)}
+          className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+        >
+          Next <ChevronRight className="size-4" />
+        </button>
+      </div>
 
-          <div className="mt-5 flex items-center justify-between gap-2">
-            <button
-              onClick={() => go(-1)}
-              className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
-            >
-              <ChevronLeft className="size-4" /> Previous
-            </button>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setFlipped((f) => !f)}
-                aria-label="Flip card"
-                className="rounded-lg border border-line bg-surface p-2 text-muted transition hover:bg-surface-2 hover:text-ink"
-              >
-                <RotateCcw className="size-4" />
-              </button>
-              <button
-                onClick={() => toggleReview(kitId, card.id)}
-                aria-pressed={flagged}
-                className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition ${
-                  flagged
-                    ? "border-warn/40 bg-warn-soft text-warn"
-                    : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
-                }`}
-              >
-                <Flag className={`size-4 ${flagged ? "fill-current" : ""}`} />
-                <span className="hidden sm:inline">{flagged ? "Needs review" : "Mark for review"}</span>
-              </button>
-            </div>
-            <button
-              onClick={() => go(1)}
-              className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
-            >
-              Next <ChevronRight className="size-4" />
-            </button>
-          </div>
+      <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted">
+        <Keyboard className="size-3.5" />
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">←</kbd>
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">→</kbd> navigate
+      </p>
+    </>
+  );
+}
 
-          <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted">
-            <Keyboard className="size-3.5" />
-            <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
-            <kbd className="rounded border border-line bg-surface px-1.5 font-mono">←</kbd>
-            <kbd className="rounded border border-line bg-surface px-1.5 font-mono">→</kbd> navigate
+/* ---------------- shared pieces ---------------- */
+
+function FlipCard({
+  card,
+  flipped,
+  onFlip,
+}: {
+  card: Flashcard;
+  flipped: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <button
+      onClick={onFlip}
+      aria-label={flipped ? "Show question" : "Show answer"}
+      className="group mt-6 block h-72 w-full perspective-[1400px] outline-none sm:h-80"
+    >
+      <div
+        className={`relative h-full w-full transition-transform duration-500 ease-out transform-3d ${
+          flipped ? "rotate-y-180" : ""
+        }`}
+      >
+        <div className="absolute inset-0 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-sm backface-hidden group-focus-visible:ring-2 group-focus-visible:ring-accent">
+          <span className="text-xs font-medium uppercase tracking-wider text-muted">Question</span>
+          <p className="m-auto max-h-full overflow-y-auto text-center text-xl leading-relaxed font-medium">
+            {card.front}
           </p>
-        </>
-      )}
-    </div>
+          <span className="text-center text-xs text-muted">Click or press Space to flip</span>
+        </div>
+        <div className="absolute inset-0 flex rotate-y-180 flex-col rounded-2xl border border-accent/40 bg-accent-soft p-6 shadow-sm backface-hidden">
+          <span className="text-xs font-medium uppercase tracking-wider text-accent">Answer</span>
+          <p className="m-auto max-h-full overflow-y-auto text-center text-lg leading-relaxed">
+            {card.back}
+          </p>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function FlagButton({ kitId, cardId, flagged }: { kitId: string; cardId: string; flagged: boolean }) {
+  return (
+    <button
+      onClick={() => toggleReview(kitId, cardId)}
+      aria-pressed={flagged}
+      className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition ${
+        flagged
+          ? "border-warn/40 bg-warn-soft text-warn"
+          : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+      }`}
+    >
+      <Flag className={`size-4 ${flagged ? "fill-current" : ""}`} />
+      <span className="hidden sm:inline">{flagged ? "Needs review" : "Mark for review"}</span>
+    </button>
   );
 }

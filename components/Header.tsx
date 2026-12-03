@@ -18,6 +18,12 @@ import {
   useHistory,
   useTheme,
 } from "@/lib/store";
+import { dueCards, useToday } from "@/lib/srs";
+
+/** " (3 due)" after the card count, or nothing. */
+function dueLabel(count: number) {
+  return count > 0 ? ` (${count} due)` : "";
+}
 
 type Props = {
   activeId: string | null;
@@ -28,6 +34,7 @@ type Props = {
 export function Header({ activeId, onSelect, onNew }: Props) {
   const theme = useTheme();
   const history = useHistory();
+  const today = useToday();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -124,7 +131,9 @@ export function Header({ activeId, onSelect, onNew }: Props) {
                             month: "short",
                             day: "numeric",
                           })}{" "}
-                          · {item.kit.flashcards.length} cards · {item.kit.quiz.length} questions
+                          · {item.kit.flashcards.length} cards
+                          {dueLabel(dueCards(item.kit.flashcards, item.srs, today).length)} ·{" "}
+                          {item.kit.quiz.length} questions
                           {quizPercent(item.quizResult) != null &&
                             ` · ${quizPercent(item.quizResult)}%`}
                         </div>

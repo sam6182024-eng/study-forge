@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BookOpen, Layers, ListChecks, LoaderCircle, RotateCcw, Target } from "lucide-react";
 import { masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
+import { dueCards, useToday } from "@/lib/srs";
 import { SummaryTab } from "./SummaryTab";
 import { FlashcardsTab } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
@@ -23,6 +24,7 @@ type TabId = (typeof TABS)[number]["id"];
 export function Workspace({ saved }: { saved: SavedKit }) {
   const [tab, setTab] = useState<TabId>("summary");
   const { kit } = saved;
+  const dueCount = dueCards(kit.flashcards, saved.srs, useToday()).length;
   const percent = quizPercent(saved.quizResult);
   const missed = new Set(saved.quizResult?.missedIds ?? []);
   const reviewCount =
@@ -53,7 +55,9 @@ export function Workspace({ saved }: { saved: SavedKit }) {
           {TABS.map(({ id, label, icon: Icon }) => {
             const count =
               id === "flashcards"
-                ? kit.flashcards.length
+                ? dueCount > 0
+                  ? `${dueCount} due`
+                  : kit.flashcards.length
                 : id === "quiz"
                   ? kit.quiz.length
                   : id === "review"
@@ -86,7 +90,7 @@ export function Workspace({ saved }: { saved: SavedKit }) {
       <div role="tabpanel" className="p-5 sm:p-7">
         {tab === "summary" && <SummaryTab summary={kit.summary} />}
         {tab === "flashcards" && (
-          <FlashcardsTab kitId={saved.id} cards={kit.flashcards} review={saved.review} />
+          <FlashcardsTab saved={saved} />
         )}
         {tab === "quiz" && <QuizTab kitId={saved.id} questions={kit.quiz} />}
         {tab === "mastery" && <MasteryTab saved={saved} />}
