@@ -1,5 +1,6 @@
 import type { StudyKit, UploadedFileRef } from "./schema";
 import { parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "./retry";
+import { FAKE_429_HEADER, takeFake429 } from "./dev-fake-429";
 
 /** An error from our API routes (or Google's upload endpoint) with retry hints. */
 export class ApiError extends Error {
@@ -150,9 +151,14 @@ export async function generateKit(
   refs: UploadedFileRef[],
   userKey: string | null = null,
 ): Promise<StudyKit> {
+  // Dev-only fake 429 (see lib/dev-fake-429.ts).
+  const fakeWait = takeFake429();
   const res = await fetch("/api/generate-study-kit", {
     method: "POST",
-    headers: headers(userKey),
+    headers: {
+      ...headers(userKey),
+      ...(fakeWait != null ? { [FAKE_429_HEADER]: String(fakeWait) } : {}),
+    },
     body: JSON.stringify({ files: refs }),
   });
   if (!res.ok) throw await errorFrom(res);

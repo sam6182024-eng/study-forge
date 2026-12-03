@@ -29,6 +29,7 @@ import {
   type GeminiFile,
 } from "@/lib/gemini-files";
 import { parseRetryAfterSeconds, type ApiErrorCode } from "@/lib/retry";
+import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
 
 // Large documents can take a while for the model to read.
 export const maxDuration = 300;
@@ -102,6 +103,18 @@ export async function POST(request: Request) {
         ? "Only PDF, PNG, JPG/JPEG and WEBP files are supported."
         : (issue?.message ?? "Invalid request.");
     return jsonError(message, 400);
+  }
+
+  // Dev-only fake 429 (see lib/dev-fake-429.ts): answer with a fake 429
+  // before touching Gemini or the files, so a retry can reuse the uploads.
+  const fakeWait = request.headers.get(FAKE_429_HEADER);
+  if (process.env.NODE_ENV === "development" && fakeWait) {
+    return jsonError(
+      "Rate limit reached on the AI provider. (fake, dev only)",
+      429,
+      "rate_limited",
+      Math.max(1, Math.min(90, Number(fakeWait) || 8)),
+    );
   }
 
   const refs = parsed.data.files;

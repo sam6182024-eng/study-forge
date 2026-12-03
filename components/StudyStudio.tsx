@@ -7,6 +7,7 @@ import { quizPercent, saveKit, useHistory } from "@/lib/store";
 import { ApiError, discardUploads, generateKit, uploadFiles } from "@/lib/upload";
 import { defaultBackoffSeconds, MAX_AUTO_RETRIES } from "@/lib/retry";
 import { getUserKey, setUserKey, useHasUserKey } from "@/lib/user-key";
+import { initFake429FromUrl } from "@/lib/dev-fake-429";
 import { Header } from "./Header";
 import { ImportButton } from "./ImportButton";
 import { ApiKeyFallback, RateLimitCountdown } from "./RateLimitPanel";
@@ -152,6 +153,9 @@ export function StudyStudio() {
     setActiveId(id);
     setError(null);
   }
+
+  // Dev-only fake 429 (see lib/dev-fake-429.ts).
+  useEffect(() => initFake429FromUrl(), []);
 
   // Clean up kept uploads if the tab closes mid-retry.
   const dropRef = useRef(dropUploads);
