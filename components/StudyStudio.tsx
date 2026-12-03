@@ -10,7 +10,7 @@ import { getUserKey, setUserKey, useHasUserKey } from "@/lib/user-key";
 import { initFake429FromUrl } from "@/lib/dev-fake-429";
 import { Header } from "./Header";
 import { ImportButton } from "./ImportButton";
-import { ApiKeyFallback, RateLimitCountdown } from "./RateLimitPanel";
+import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { UploadZone, type PendingFile } from "./UploadZone";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from "./Workspace";
 
@@ -18,7 +18,7 @@ import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from
 type RetryWait = { deadline: number; totalSeconds: number; attempt: number };
 
 /** Shown when automatic retries are used up, or a pasted key is rejected. */
-type Fallback = { message: string; keyRejected: boolean };
+type Fallback = { message: string; reason: FallbackReason };
 
 export function StudyStudio() {
   const history = useHistory();
@@ -107,7 +107,7 @@ export function StudyStudio() {
             attempt: autoRetries.current,
           });
         } else {
-          setFallback({ message: err.message, keyRejected: false });
+          setFallback({ message: err.message, reason: "retries_exhausted" });
         }
       } else {
         // Any other failure: the server already deleted the files (or they
@@ -116,7 +116,10 @@ export function StudyStudio() {
         if (err?.code === "invalid_key" && userKey) {
           // The pasted key was rejected: forget it and ask again.
           setUserKey(null);
-          setFallback({ message: err.message, keyRejected: true });
+          setFallback({ message: err.message, reason: "key_rejected" });
+        } else if (err?.code === "visitor_limit") {
+          // Hourly allowance used up: waiting won't help soon, so offer the own-key route.
+          setFallback({ message: err.message, reason: "visitor_limit" });
         } else {
           setError(e instanceof Error ? e.message : "Something went wrong.");
         }
@@ -269,7 +272,7 @@ export function StudyStudio() {
           ) : fallback ? (
             <ApiKeyFallback
               message={fallback.message}
-              keyRejected={fallback.keyRejected}
+              reason={fallback.reason}
               usingOwnKey={hasUserKey}
               onUseKey={(key) => {
                 // Kept uploads belong to the old key's project; attempt() would

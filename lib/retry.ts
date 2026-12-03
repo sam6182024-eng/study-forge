@@ -11,6 +11,8 @@ export type ApiErrorCode =
   | "overloaded"
   | "invalid_key"
   | "file_expired"
+  /** This visitor used up their hourly allowance on the shared key. */
+  | "visitor_limit"
   | "other";
 
 const MIN_WAIT = 5;

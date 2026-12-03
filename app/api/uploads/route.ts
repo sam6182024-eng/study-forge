@@ -9,6 +9,7 @@ import {
   startUploadSession,
 } from "@/lib/gemini-files";
 import { type ApiErrorCode } from "@/lib/retry";
+import { checkKitAllowance, describeWait, kitCount, takeUpload, visitorId } from "@/lib/visitor-limit";
 
 const requestSchema = z.object({
   name: z.string().min(1).max(300),
@@ -56,7 +57,26 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { key } = resolveApiKey(request);
+    const { key, isUserKey } = resolveApiKey(request);
+
+    // Shared key only: refuse before the upload if this visitor can't generate
+    // anyway, and cap upload sessions against storage abuse.
+    if (!isUserKey) {
+      const id = visitorId(request);
+      const allowance = checkKitAllowance(id);
+      const limited = allowance.ok ? takeUpload(id) : allowance;
+      if (!limited.ok) {
+        return jsonError(
+          allowance.ok
+            ? `Too many uploads from you this hour. Try again in ${describeWait(limited.retryAfterSeconds)}, or use your own Gemini key.`
+            : `You've generated ${kitCount(limited.limit)} this hour on the shared key. Try again in ${describeWait(limited.retryAfterSeconds)}, or use your own Gemini key.`,
+          429,
+          "visitor_limit",
+          limited.retryAfterSeconds,
+        );
+      }
+    }
+
     const uploadUrl = await startUploadSession(key, {
       size: parsed.data.size,
       mimeType: parsed.data.mimeType,

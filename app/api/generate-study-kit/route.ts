@@ -30,6 +30,7 @@ import {
 } from "@/lib/gemini-files";
 import { parseRetryAfterSeconds, type ApiErrorCode } from "@/lib/retry";
 import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
+import { chargeKit, checkKitAllowance, describeWait, kitCount, visitorId } from "@/lib/visitor-limit";
 
 // Large documents can take a while for the model to read.
 export const maxDuration = 300;
@@ -122,11 +123,31 @@ export async function POST(request: Request) {
   let key: string | null = null;
   // On a temporary failure the files stay with Google so a retry can reuse them.
   let keepFiles = false;
+  /** Undoes this request's charge against the visitor's hourly allowance. */
+  let refund: (() => void) | null = null;
+  let succeeded = false;
 
   try {
     const resolved = resolveApiKey(request);
     key = resolved.key;
     const activeKey = key;
+
+    // Per-visitor allowance on the shared key (own keys spend their own quota).
+    if (!resolved.isUserKey) {
+      const id = visitorId(request);
+      const allowance = checkKitAllowance(id);
+      if (!allowance.ok) {
+        return jsonError(
+          `You've generated ${kitCount(allowance.limit)} this hour on the shared key. Try again in ${describeWait(allowance.retryAfterSeconds)}, or use your own Gemini key.`,
+          429,
+          "visitor_limit",
+          allowance.retryAfterSeconds,
+        );
+      }
+      // Charged up front so parallel requests can't slip past the limit;
+      // refunded below if no kit comes out of it.
+      refund = chargeKit(id);
+    }
 
     // Look every file up with the key: this proves it was uploaded to that
     // project, and gives us its real type and size rather than trusting the client.
@@ -209,6 +230,7 @@ export async function POST(request: Request) {
       return jsonError("The model returned an unusable quiz. Please try again.", 502);
     }
 
+    succeeded = true;
     return Response.json({ kit });
   } catch (caught) {
     // Unwrap in case the SDK ever retries internally and wraps the last failure.
@@ -277,6 +299,8 @@ export async function POST(request: Request) {
     }
     return jsonError("Something went wrong while generating your study kit.", 500);
   } finally {
+    // Only kits actually delivered count against the visitor's allowance.
+    if (!succeeded) refund?.();
     // The kit is saved in the browser, so Google's copies aren't needed any more.
     if (key && !keepFiles) {
       const k = key;

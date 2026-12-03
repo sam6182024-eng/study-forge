@@ -68,10 +68,12 @@ export function RateLimitCountdown({
   );
 }
 
-/** Shown after the automatic retries run out, or when a pasted key is rejected. */
+export type FallbackReason = "retries_exhausted" | "key_rejected" | "visitor_limit";
+
+/** Offers the own-key route: after retries run out, a key is rejected, or the hourly limit is hit. */
 export function ApiKeyFallback({
   message,
-  keyRejected,
+  reason,
   usingOwnKey,
   onUseKey,
   onTryAgain,
@@ -79,7 +81,7 @@ export function ApiKeyFallback({
   onCancel,
 }: {
   message: string;
-  keyRejected: boolean;
+  reason: FallbackReason;
   usingOwnKey: boolean;
   onUseKey: (key: string) => void;
   onTryAgain: () => void;
@@ -89,6 +91,7 @@ export function ApiKeyFallback({
   const [value, setValue] = useState("");
   const trimmed = value.trim();
   const valid = looksLikeApiKey(trimmed);
+  const keyRejected = reason === "key_rejected";
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
@@ -98,12 +101,18 @@ export function ApiKeyFallback({
         </span>
         <div className="min-w-0">
           <h2 className="font-semibold">
-            {keyRejected ? "That API key didn't work" : "Still rate limited"}
+            {keyRejected
+              ? "That API key didn't work"
+              : reason === "visitor_limit"
+                ? "Hourly limit reached"
+                : "Still rate limited"}
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             {keyRejected
               ? `${message} Check it and paste it again, or go back to the shared key.`
-              : usingOwnKey
+              : reason === "visitor_limit"
+                ? `${message} With your own free key there's no hourly limit here.`
+                : usingOwnKey
                 ? `${message} StudyForge retried ${MAX_AUTO_RETRIES} times automatically and your own key is still rate limited. Wait a minute and try again, or paste a different key.`
                 : `${message} StudyForge retried ${MAX_AUTO_RETRIES} times automatically, so the shared Gemini key has probably used up its quota for now. Paste your own free Gemini API key to keep going.`}
           </p>
@@ -157,7 +166,7 @@ export function ApiKeyFallback({
       </form>
 
       <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-5">
-        {!keyRejected && (
+        {reason === "retries_exhausted" && (
           <button onClick={onTryAgain} className={SECONDARY}>
             <RotateCw className="size-4" /> Try again
           </button>
