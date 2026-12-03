@@ -1,5 +1,5 @@
 import type { jsPDF } from "jspdf";
-import type { SavedKit } from "./store";
+import { MASTERY_THRESHOLD, masteryStatus, pointPercent, type SavedKit } from "./store";
 import { downloadBlob, fileNameFor } from "./export";
 
 /* ---------------- layout constants (mm, A4 portrait) ---------------- */
@@ -19,6 +19,7 @@ const MUTED: RGB = [111, 115, 122];
 const ACCENT: RGB = [79, 125, 116];
 const LINE: RGB = [220, 215, 204];
 const GOOD: RGB = [78, 127, 90];
+const WARN: RGB = [167, 123, 53];
 
 const LETTERS = "ABCDEF";
 const TAG = { size: 8, bold: true, color: ACCENT };
@@ -200,16 +201,32 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
   if (saved.sourceNames.length) {
     w.text(`Source: ${saved.sourceNames.join(", ")}`, { size: 9, color: MUTED });
   }
-  w.text(
-    `${kit.flashcards.length} flashcards  |  ${kit.quiz.length} practice questions  |  ${kit.summary.keyTerms.length} key terms`,
-    { size: 9, color: MUTED },
-  );
+  const points = kit.learningPoints ?? [];
+  const counts = [
+    points.length ? `${points.length} learning points` : null,
+    `${kit.flashcards.length} flashcards`,
+    `${kit.quiz.length} practice questions`,
+    `${kit.summary.keyTerms.length} key terms`,
+  ].filter(Boolean);
+  w.text(counts.join("  |  "), { size: 9, color: MUTED });
+  if (points.length) {
+    const mastered = points.filter(
+      (lp) => masteryStatus(saved.mastery?.[lp.id]) === "mastered",
+    ).length;
+    w.text(`Mastery: ${mastered} of ${points.length} learning points mastered`, {
+      size: 9,
+      color: MUTED,
+    });
+  }
   w.space(4);
   w.rule();
   w.space(8);
 
-  // Section 1 — Summary
-  w.sectionHeading("Section 1", "Summary");
+  // Sections are numbered in order; the Learning Points section is skipped for older kits.
+  let sectionNumber = 0;
+  const section = (title: string) => w.sectionHeading(`Section ${++sectionNumber}`, title);
+
+  section("Summary");
   w.subHeading("Overview");
   const paragraphs = kit.summary.overview.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   paragraphs.forEach((para, i) => {
@@ -238,9 +255,82 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
     w.space(4);
   }
 
-  // Section 2 — Flashcards
+  // Learning points, with self-check questions (answers are in the Answer Key)
+  if (points.length) {
+    w.newPage();
+    section("Learning Points");
+    w.text(
+      `Work through each objective, then answer its questions. A point counts as mastered at ${MASTERY_THRESHOLD}% or higher in the app's Mastery Points tab.`,
+      { size: 10, italic: true, color: MUTED },
+    );
+    w.space(6);
+
+    points.forEach((lp, p) => {
+      const score = saved.mastery?.[lp.id];
+      const status = masteryStatus(score);
+      const pct = pointPercent(score);
+      const statusText =
+        status === "unattempted"
+          ? "Not yet practised"
+          : `${status === "mastered" ? "Mastered" : "Needs review"} · last score ${score!.correct}/${score!.total} (${pct}%)`;
+
+      // Keep the point's heading together with its objective.
+      w.keepTogether(
+        8 +
+          w.measure(lp.title, { size: 14, bold: true }) +
+          w.measure(lp.objective, { size: 10.5 }) +
+          14,
+      );
+      w.text(`POINT ${lp.number}  |  ${statusText}`, {
+        size: 8.5,
+        bold: true,
+        color: status === "mastered" ? GOOD : status === "review" ? WARN : MUTED,
+      });
+      w.space(1);
+      w.text(lp.title, { size: 14, bold: true });
+      w.space(3);
+
+      w.text("OBJECTIVE", { size: 8, bold: true, color: ACCENT });
+      w.space(1);
+      w.text(lp.objective, { size: 10.5 });
+      w.space(3.5);
+
+      w.keepTogether(12);
+      w.text("KEY EXPLANATION", { size: 8, bold: true, color: ACCENT });
+      w.space(1);
+      w.text(lp.keyExplanation, { size: 10.5 });
+      w.space(4.5);
+
+      w.keepTogether(16);
+      w.text("CHECK YOURSELF", { size: 8, bold: true, color: ACCENT });
+      w.space(2);
+      lp.miniQuiz.forEach((q, i) => {
+        const qH = w.measure(q.question, { size: 10.5, bold: true, indent: 10 });
+        const optsH = q.options.reduce(
+          (h, opt) => h + w.measure(opt, { size: 10, indent: 17 }) + 1,
+          0,
+        );
+        w.keepTogether(qH + optsH + 6);
+        w.hanging(`${lp.number}.${i + 1}`, q.question, { size: 10.5, bold: true, gutter: 10 });
+        w.space(1.5);
+        q.options.forEach((opt, j) => {
+          w.hanging(`${LETTERS[j]}.`, opt, { size: 10, indent: 10, gutter: 7 });
+          w.space(1);
+        });
+        w.space(3);
+      });
+
+      if (p < points.length - 1) {
+        w.space(2);
+        w.rule();
+        w.space(7);
+      }
+    });
+  }
+
+  // Flashcards
   w.newPage();
-  w.sectionHeading("Section 2", "Flashcards");
+  section("Flashcards");
   kit.flashcards.forEach((card, i) => {
     const frontH = w.measure(card.front, { size: 11, bold: true, indent: 16 });
     const backH = w.measure(card.back, { size: 10.5, indent: 16 });
@@ -257,9 +347,9 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
     }
   });
 
-  // Section 3 — Practice quiz
+  // Practice quiz
   w.newPage();
-  w.sectionHeading("Section 3", "Practice Quiz");
+  section("Practice Quiz");
   w.text("Answer every question, then check the Answer Key at the end.", {
     size: 10,
     italic: true,
@@ -285,7 +375,8 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
 
   // Answer key
   w.newPage();
-  w.sectionHeading("Section 3 - Answers", "Answer Key & Explanations");
+  w.sectionHeading("Answers", "Answer Key & Explanations");
+  if (points.length) w.subHeading("Practice Quiz");
   kit.quiz.forEach((q, i) => {
     const answer = `${LETTERS[q.correctIndex]}. ${q.options[q.correctIndex]}`;
     w.keepTogether(
@@ -298,6 +389,34 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
     w.text(q.explanation, { size: 10.5, indent: 8 });
     w.space(5);
   });
+
+  if (points.length) {
+    w.space(4);
+    w.subHeading("Learning Point Questions");
+    points.forEach((lp) => {
+      w.keepTogether(14);
+      w.text(`Point ${lp.number}: ${lp.title}`, { size: 10.5, bold: true, color: ACCENT });
+      w.space(2);
+      lp.miniQuiz.forEach((q, i) => {
+        const answer = `${LETTERS[q.correctIndex]}. ${q.options[q.correctIndex]}`;
+        w.keepTogether(
+          w.measure(answer, { size: 10.5, bold: true, indent: 10 }) +
+            w.measure(q.explanation, { size: 10, indent: 10 }) +
+            6,
+        );
+        w.hanging(`${lp.number}.${i + 1}`, answer, {
+          size: 10.5,
+          bold: true,
+          color: GOOD,
+          gutter: 10,
+        });
+        w.space(0.8);
+        w.text(q.explanation, { size: 10, indent: 10 });
+        w.space(3.5);
+      });
+      w.space(2);
+    });
+  }
 
   // Footer on every page
   const pages = doc.getNumberOfPages();
