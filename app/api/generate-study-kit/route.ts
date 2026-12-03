@@ -30,7 +30,7 @@ import {
 } from "@/lib/gemini-files";
 import { parseRetryAfterSeconds, type ApiErrorCode } from "@/lib/retry";
 import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
-import { chargeKit, checkKitAllowance, describeWait, kitCount, visitorId } from "@/lib/visitor-limit";
+import { describeWait, kitCount, takeKit, visitorId } from "@/lib/visitor-limit";
 
 // Large documents can take a while for the model to read.
 export const maxDuration = 300;
@@ -124,7 +124,7 @@ export async function POST(request: Request) {
   // On a temporary failure the files stay with Google so a retry can reuse them.
   let keepFiles = false;
   /** Undoes this request's charge against the visitor's hourly allowance. */
-  let refund: (() => void) | null = null;
+  let refund: (() => Promise<void>) | undefined;
   let succeeded = false;
 
   try {
@@ -134,8 +134,9 @@ export async function POST(request: Request) {
 
     // Per-visitor allowance on the shared key (own keys spend their own quota).
     if (!resolved.isUserKey) {
-      const id = visitorId(request);
-      const allowance = checkKitAllowance(id);
+      // Checked and charged in one step so parallel requests can't slip past
+      // the limit; refunded below if no kit comes out of it.
+      const allowance = await takeKit(visitorId(request));
       if (!allowance.ok) {
         return jsonError(
           `You've generated ${kitCount(allowance.limit)} this hour on the shared key. Try again in ${describeWait(allowance.retryAfterSeconds)}, or use your own Gemini key.`,
@@ -144,9 +145,7 @@ export async function POST(request: Request) {
           allowance.retryAfterSeconds,
         );
       }
-      // Charged up front so parallel requests can't slip past the limit;
-      // refunded below if no kit comes out of it.
-      refund = chargeKit(id);
+      refund = allowance.refund;
     }
 
     // Look every file up with the key: this proves it was uploaded to that
@@ -300,7 +299,7 @@ export async function POST(request: Request) {
     return jsonError("Something went wrong while generating your study kit.", 500);
   } finally {
     // Only kits actually delivered count against the visitor's allowance.
-    if (!succeeded) refund?.();
+    if (!succeeded) await refund?.();
     // The kit is saved in the browser, so Google's copies aren't needed any more.
     if (key && !keepFiles) {
       const k = key;

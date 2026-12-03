@@ -1,17 +1,23 @@
 /**
  * Per-visitor rate limiting for the shared Gemini key (server only).
  *
- * Sliding one-hour window per IP, kept in this server process's memory. That
- * is enough for a single `next start` process. It resets on restart, and on
- * Vercel each function instance keeps its own count, so treat it as a
- * speed bump there; a shared store (e.g. Redis) would make it exact.
+ * Sliding one-hour window per IP. Counts live in Upstash Redis, so every
+ * server instance (including each Vercel function instance) sees the same
+ * numbers and they survive restarts. Each counter is a sorted set of
+ * timestamps, updated by one Lua script so parallel requests can't both
+ * squeeze through the last slot.
+ *
+ * Without Redis credentials (e.g. local dev) it falls back to this process's
+ * memory. If Redis can't be reached it lets the request through rather than
+ * take the whole app down.
  *
  * Requests made with the visitor's own Gemini key are not limited: they spend
  * the visitor's quota, not yours.
  */
+import { Redis } from "@upstash/redis";
 
 const WINDOW_MS = 60 * 60 * 1000;
-const MAX_TRACKED_VISITORS = 10_000;
+const KEY_PREFIX = "studyforge:rl";
 
 function envLimit(name: string, fallback: number) {
   const n = Number.parseInt(process.env[name] ?? "", 10);
@@ -23,70 +29,168 @@ export const KITS_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_HOUR", 5);
 /** Upload sessions per visitor per hour (guards Google file storage). */
 export const UPLOADS_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_HOUR", 60);
 
-type Bucket = Map<string, number[]>;
-const kits: Bucket = new Map();
-const uploads: Bucket = new Map();
-
 /** Best-effort client IP. Behind Vercel or another proxy this is the real client. */
 export function visitorId(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || request.headers.get("x-real-ip") || "local";
 }
 
-function recent(bucket: Bucket, id: string, now: number) {
-  const hits = (bucket.get(id) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (hits.length) bucket.set(id, hits);
-  else bucket.delete(id);
-  return hits;
+// ---------------------------------------------------------------------------
+// Storage: Redis when configured, process memory otherwise.
+
+type HitResult = { allowed: boolean; oldest: number };
+
+interface Store {
+  /**
+   * Drops hits older than the window, then, if fewer than `limit` remain,
+   * records `member` (unless null) and allows. Otherwise reports the oldest hit.
+   */
+  hit(key: string, now: number, limit: number, member: string | null): Promise<HitResult>;
+  remove(key: string, member: string): Promise<void>;
 }
 
-function remember(bucket: Bucket, id: string, now: number) {
-  if (!bucket.has(id) && bucket.size >= MAX_TRACKED_VISITORS) {
-    // Forget the visitor seen longest ago (Map keeps insertion order).
-    const oldest = bucket.keys().next().value;
-    if (oldest !== undefined) bucket.delete(oldest);
-  }
-  bucket.set(id, [...recent(bucket, id, now), now]);
+const HIT_SCRIPT = `
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+if redis.call('ZCARD', key) < limit then
+  if member ~= '' then
+    redis.call('ZADD', key, now, member)
+    redis.call('PEXPIRE', key, window)
+  end
+  return {1, 0}
+end
+local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+return {0, tonumber(oldest[2])}
+`;
+
+function redisStore(redis: Redis): Store {
+  const script = redis.createScript<[number, number]>(HIT_SCRIPT);
+  return {
+    async hit(key, now, limit, member) {
+      const [allowed, oldest] = await script.exec([key], [
+        String(now),
+        String(WINDOW_MS),
+        String(limit),
+        member ?? "",
+      ]);
+      return { allowed: allowed === 1, oldest: Number(oldest) };
+    },
+    async remove(key, member) {
+      await redis.zrem(key, member);
+    },
+  };
 }
+
+const MAX_TRACKED_VISITORS = 10_000;
+
+function memoryStore(): Store {
+  const buckets = new Map<string, { at: number; member: string }[]>();
+  return {
+    async hit(key, now, limit, member) {
+      const hits = (buckets.get(key) ?? []).filter((h) => now - h.at < WINDOW_MS);
+      if (hits.length >= limit) {
+        buckets.set(key, hits);
+        return { allowed: false, oldest: hits[0].at };
+      }
+      if (member !== null) {
+        if (!buckets.has(key) && buckets.size >= MAX_TRACKED_VISITORS) {
+          // Forget the visitor seen longest ago (Map keeps insertion order).
+          const first = buckets.keys().next().value;
+          if (first !== undefined) buckets.delete(first);
+        }
+        hits.push({ at: now, member });
+      }
+      if (hits.length) buckets.set(key, hits);
+      else buckets.delete(key);
+      return { allowed: true, oldest: 0 };
+    },
+    async remove(key, member) {
+      const hits = buckets.get(key);
+      const i = hits?.findIndex((h) => h.member === member) ?? -1;
+      if (hits && i !== -1) hits.splice(i, 1);
+    },
+  };
+}
+
+let store: Store | null = null;
+
+function getStore(): Store {
+  if (store) return store;
+  // Upstash's own names, or the ones the Vercel Marketplace integration sets.
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+  if (url && token) {
+    store = redisStore(new Redis({ url, token }));
+  } else {
+    if (process.env.NODE_ENV === "production") {
+      console.warn(
+        "[visitor-limit] No Upstash Redis configured; using per-process memory, so limits aren't shared between instances.",
+      );
+    }
+    store = memoryStore();
+  }
+  return store;
+}
+
+// ---------------------------------------------------------------------------
+// Limits.
 
 export type LimitCheck = { ok: true } | { ok: false; retryAfterSeconds: number; limit: number };
 
-function check(bucket: Bucket, id: string, limit: number): LimitCheck {
+async function limit(kind: "kit" | "upload", id: string, max: number, record: boolean) {
+  const key = `${KEY_PREFIX}:${kind}:${id}`;
   const now = Date.now();
-  const hits = recent(bucket, id, now);
-  if (hits.length < limit) return { ok: true };
-  // Free again once the oldest hit in the window falls out of it.
-  return { ok: false, limit, retryAfterSeconds: Math.ceil((hits[0] + WINDOW_MS - now) / 1000) };
+  const member = record ? `${now}:${crypto.randomUUID()}` : null;
+  try {
+    const { allowed, oldest } = await getStore().hit(key, now, max, member);
+    const check: LimitCheck = allowed
+      ? { ok: true }
+      : // Free again once the oldest hit in the window falls out of it.
+        { ok: false, limit: max, retryAfterSeconds: Math.max(1, Math.ceil((oldest + WINDOW_MS - now) / 1000)) };
+    return { check, key, member: allowed ? member : null };
+  } catch (error) {
+    // Fail open: a Redis outage shouldn't stop people studying.
+    console.error("[visitor-limit] Rate limit store failed; allowing request.", error);
+    return { check: { ok: true } as LimitCheck, key, member: null };
+  }
 }
 
 /** Whether this visitor may generate another kit (doesn't count anything). */
-export function checkKitAllowance(id: string) {
-  return check(kits, id, KITS_PER_HOUR);
+export async function checkKitAllowance(id: string): Promise<LimitCheck> {
+  return (await limit("kit", id, KITS_PER_HOUR, false)).check;
 }
 
 /**
- * Counts one generation. Returns a refund function for when the attempt
- * fails for reasons that aren't the visitor's (Gemini rate limit or outage).
+ * Checks and counts one generation in a single step. When allowed, also returns
+ * a refund for attempts that fail for reasons that aren't the visitor's
+ * (Gemini rate limit or outage).
  */
-export function chargeKit(id: string) {
-  const now = Date.now();
-  remember(kits, id, now);
+export async function takeKit(id: string): Promise<LimitCheck & { refund?: () => Promise<void> }> {
+  const { check, key, member } = await limit("kit", id, KITS_PER_HOUR, true);
+  if (!check.ok || !member) return check;
   let refunded = false;
-  return () => {
-    // One refund per charge, even if called twice.
-    if (refunded) return;
-    refunded = true;
-    const hits = kits.get(id);
-    const i = hits?.lastIndexOf(now) ?? -1;
-    if (hits && i !== -1) hits.splice(i, 1);
+  return {
+    ...check,
+    refund: async () => {
+      // One refund per charge, even if called twice.
+      if (refunded) return;
+      refunded = true;
+      try {
+        await getStore().remove(key, member);
+      } catch (error) {
+        console.error("[visitor-limit] Refund failed.", error);
+      }
+    },
   };
 }
 
 /** Checks and counts one upload session. */
-export function takeUpload(id: string): LimitCheck {
-  const result = check(uploads, id, UPLOADS_PER_HOUR);
-  if (result.ok) remember(uploads, id, Date.now());
-  return result;
+export async function takeUpload(id: string): Promise<LimitCheck> {
+  return (await limit("upload", id, UPLOADS_PER_HOUR, true)).check;
 }
 
 export function describeWait(seconds: number) {

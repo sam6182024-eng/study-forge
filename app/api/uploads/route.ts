@@ -63,8 +63,8 @@ export async function POST(request: Request) {
     // anyway, and cap upload sessions against storage abuse.
     if (!isUserKey) {
       const id = visitorId(request);
-      const allowance = checkKitAllowance(id);
-      const limited = allowance.ok ? takeUpload(id) : allowance;
+      const allowance = await checkKitAllowance(id);
+      const limited = allowance.ok ? await takeUpload(id) : allowance;
       if (!limited.ok) {
         return jsonError(
           allowance.ok
