@@ -11,6 +11,13 @@ export type QuizResult = {
   missedIds: string[];
 };
 
+/** Latest mini-quiz result for one learning point. */
+export type PointScore = {
+  correct: number;
+  total: number;
+  attemptedAt: number;
+};
+
 export type SavedKit = {
   id: string;
   createdAt: number;
@@ -19,7 +26,24 @@ export type SavedKit = {
   /** Flashcard ids the user flagged as "Needs Review". */
   review: string[];
   quizResult?: QuizResult;
+  /** Learning point id (e.g. "LP-1") -> latest mini-quiz score. */
+  mastery?: Record<string, PointScore>;
 };
+
+export const MASTERY_THRESHOLD = 80;
+
+export type MasteryStatus = "unattempted" | "review" | "mastered";
+
+export function pointPercent(score: PointScore | undefined) {
+  if (!score || score.total <= 0) return null;
+  return Math.round((score.correct / score.total) * 100);
+}
+
+export function masteryStatus(score: PointScore | undefined): MasteryStatus {
+  const pct = pointPercent(score);
+  if (pct == null) return "unattempted";
+  return pct >= MASTERY_THRESHOLD ? "mastered" : "review";
+}
 
 export function quizPercent(result: QuizResult | undefined) {
   if (!result || result.total <= 0) return null;
@@ -67,7 +91,14 @@ function readHistory(): SavedKit[] {
   cachedRaw = raw;
   try {
     const parsed = raw ? (JSON.parse(raw) as SavedKit[]) : EMPTY;
-    cachedHistory = Array.isArray(parsed) ? parsed : EMPTY;
+    // Kits saved before learning points existed have no learningPoints array.
+    cachedHistory = Array.isArray(parsed)
+      ? parsed.map((k) =>
+          Array.isArray(k.kit?.learningPoints)
+            ? k
+            : { ...k, kit: { ...k.kit, learningPoints: [] } },
+        )
+      : EMPTY;
   } catch {
     cachedHistory = EMPTY;
   }
@@ -125,6 +156,21 @@ export function toggleReview(kitId: string, cardId: string) {
               : [...k.review, cardId],
           },
     ),
+  );
+}
+
+/** Saves the latest score for each learning point that was just practised. */
+export function recordMastery(kitId: string, scores: Record<string, Omit<PointScore, "attemptedAt">>) {
+  const now = Date.now();
+  writeHistory(
+    readHistory().map((k) => {
+      if (k.id !== kitId) return k;
+      const mastery = { ...k.mastery };
+      for (const [pointId, s] of Object.entries(scores)) {
+        mastery[pointId] = { ...s, attemptedAt: now };
+      }
+      return { ...k, mastery };
+    }),
   );
 }
 

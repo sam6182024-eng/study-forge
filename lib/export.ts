@@ -1,4 +1,4 @@
-import { studyKitSchema, type StudyKit } from "./schema";
+import { normaliseLearningPoints, storedKitSchema, type StudyKit } from "./schema";
 
 /** A filesystem-safe file name based on the deck title. */
 export function fileNameFor(title: string, suffix: string) {
@@ -22,10 +22,10 @@ export function downloadBlob(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Downloads just the study kit (title, summary, flashcards, quiz) as JSON. */
+/** Downloads the study kit (title, summary, flashcards, quiz, learning points) as JSON. */
 export function exportKitJson(kit: StudyKit) {
-  const { title, summary, flashcards, quiz } = kit;
-  const json = JSON.stringify({ title, summary, flashcards, quiz }, null, 2);
+  const { title, summary, flashcards, quiz, learningPoints } = kit;
+  const json = JSON.stringify({ title, summary, flashcards, quiz, learningPoints }, null, 2);
   downloadBlob(new Blob([json], { type: "application/json" }), fileNameFor(title, ".json"));
 }
 
@@ -44,7 +44,8 @@ export function parseImportedKit(text: string): StudyKit {
     data = (data as { kit: unknown }).kit;
   }
 
-  const result = studyKitSchema.safeParse(data);
+  // storedKitSchema also accepts older exports that have no learning points.
+  const result = storedKitSchema.safeParse(data);
   if (!result.success) {
     const issue = result.error.issues[0];
     const where = issue.path.length ? issue.path.join(".") : "file";
@@ -61,7 +62,8 @@ export function parseImportedKit(text: string): StudyKit {
 
   // Ids drive review flags and quiz results, so make sure they are unique.
   const unique = (ids: string[]) => new Set(ids).size === ids.length;
-  return {
+  // Learning points get the same cleanup as freshly generated kits.
+  return normaliseLearningPoints({
     ...kit,
     flashcards: unique(kit.flashcards.map((c) => c.id))
       ? kit.flashcards
@@ -69,5 +71,5 @@ export function parseImportedKit(text: string): StudyKit {
     quiz: unique(kit.quiz.map((q) => q.id))
       ? kit.quiz
       : kit.quiz.map((q, i) => ({ ...q, id: `q${i + 1}` })),
-  };
+  });
 }

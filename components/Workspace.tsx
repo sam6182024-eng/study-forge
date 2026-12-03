@@ -1,18 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Layers, ListChecks, LoaderCircle, RotateCcw } from "lucide-react";
-import { quizPercent, type SavedKit } from "@/lib/store";
+import { BookOpen, Layers, ListChecks, LoaderCircle, RotateCcw, Target } from "lucide-react";
+import { masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
 import { SummaryTab } from "./SummaryTab";
 import { FlashcardsTab } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
 import { ReviewTab } from "./ReviewTab";
+import { MasteryTab } from "./MasteryTab";
 import { ExportButtons } from "./ExportButtons";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: BookOpen },
   { id: "flashcards", label: "Flashcards", icon: Layers },
   { id: "quiz", label: "Quiz", icon: ListChecks },
+  { id: "mastery", label: "Mastery Points", icon: Target },
   { id: "review", label: "Review", icon: RotateCcw },
 ] as const;
 
@@ -26,6 +28,9 @@ export function Workspace({ saved }: { saved: SavedKit }) {
   const reviewCount =
     kit.flashcards.filter((card) => saved.review.includes(card.id)).length +
     kit.quiz.filter((question) => missed.has(question.id)).length;
+  const masteredCount = kit.learningPoints.filter(
+    (lp) => masteryStatus(saved.mastery?.[lp.id]) === "mastered",
+  ).length;
 
   return (
     <section className="rounded-2xl border border-line bg-surface">
@@ -44,7 +49,7 @@ export function Workspace({ saved }: { saved: SavedKit }) {
           </div>
           <ExportButtons saved={saved} />
         </div>
-        <div role="tablist" className="mt-5 flex gap-1">
+        <div role="tablist" className="-mx-1 mt-5 -mb-px flex gap-1 overflow-x-auto px-1 pb-px">
           {TABS.map(({ id, label, icon: Icon }) => {
             const count =
               id === "flashcards"
@@ -53,14 +58,16 @@ export function Workspace({ saved }: { saved: SavedKit }) {
                   ? kit.quiz.length
                   : id === "review"
                     ? reviewCount
-                    : null;
+                    : id === "mastery" && kit.learningPoints.length > 0
+                      ? `${masteredCount}/${kit.learningPoints.length}`
+                      : null;
             return (
               <button
                 key={id}
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
-                className={`-mb-px flex items-center gap-2 border-b-2 px-3 pb-3 text-sm transition ${
+                className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 text-sm whitespace-nowrap transition ${
                   tab === id
                     ? "border-accent font-medium text-ink"
                     : "border-transparent text-muted hover:text-ink"
@@ -82,6 +89,7 @@ export function Workspace({ saved }: { saved: SavedKit }) {
           <FlashcardsTab kitId={saved.id} cards={kit.flashcards} review={saved.review} />
         )}
         {tab === "quiz" && <QuizTab kitId={saved.id} questions={kit.quiz} />}
+        {tab === "mastery" && <MasteryTab saved={saved} />}
         {tab === "review" && <ReviewTab saved={saved} />}
       </div>
     </section>

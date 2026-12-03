@@ -12,6 +12,7 @@ import {
   MAX_FILE_BYTES,
   MAX_FILES,
   MAX_TOTAL_BYTES,
+  normaliseLearningPoints,
   studyKitSchema,
 } from "@/lib/schema";
 import {
@@ -51,6 +52,12 @@ Rules:
 - quiz: between 5 and 10 multiple-choice questions, each with 4 plausible options, exactly one correct.
   correctIndex is the ZERO-BASED index of the correct option. Vary the position of the correct answer.
   Each explanation says why the answer is correct.
+- learningPoints: break the material into 4 to 8 distinct, numbered learning objectives that together cover it.
+  id is "LP-1", "LP-2", ... and number is 1, 2, ... in teaching order.
+  title is a short, specific concept name. objective is 1–2 sentences stating what the student must be able
+  to do (use measurable verbs: explain, calculate, compare, identify...). keyExplanation teaches only that concept.
+  miniQuiz has exactly 3 multiple-choice questions, each with exactly 4 options, that test ONLY that learning
+  point (not other points). correctIndex is zero-based; vary its position.
 - Use short unique ids such as "f1", "f2" and "q1", "q2".
 - If the material is unreadable or empty, still return the best kit you can and say so in the overview.`;
 
@@ -140,13 +147,14 @@ export async function POST(request: Request) {
     });
 
     // Normalise: guarantee unique ids and drop quiz items with an invalid answer index.
-    const kit = {
+    // Learning point limits are enforced here because Gemini can't take them in the schema.
+    const kit = normaliseLearningPoints({
       ...object,
       flashcards: object.flashcards.map((card, i) => ({ ...card, id: `f${i + 1}` })),
       quiz: object.quiz
         .filter((q) => q.correctIndex >= 0 && q.correctIndex < q.options.length)
         .map((q, i) => ({ ...q, id: `q${i + 1}` })),
-    };
+    });
 
     if (kit.quiz.length === 0) {
       return jsonError("The model returned an unusable quiz. Please try again.", 502);
@@ -172,6 +180,10 @@ export async function POST(request: Request) {
       const status = error.statusCode ?? 502;
       if (status === 429) {
         return jsonError("Rate limit reached on the AI provider. Wait a moment and retry.", 429);
+      }
+      if (status === 400 && /schema/i.test(error.message)) {
+        // Our output schema was rejected, not the user's files: a server-side bug.
+        return jsonError("Gemini rejected the study kit format. This is a bug in StudyForge.", 500);
       }
       if (status === 400) {
         return jsonError(
