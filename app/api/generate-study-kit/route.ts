@@ -9,20 +9,30 @@ import {
 import { z } from "zod";
 import {
   ACCEPTED_MIME_TYPES,
+  MAX_FILE_BYTES,
   MAX_FILES,
   MAX_TOTAL_BYTES,
   studyKitSchema,
 } from "@/lib/schema";
+import {
+  deleteFile,
+  FILE_NAME_PATTERN,
+  GeminiFilesError,
+  MissingApiKeyError,
+  waitUntilActive,
+  type GeminiFile,
+} from "@/lib/gemini-files";
 
-export const maxDuration = 60;
+// Large documents can take a while for the model to read.
+export const maxDuration = 300;
 
 const requestSchema = z.object({
   files: z
     .array(
       z.object({
         name: z.string().max(300),
+        fileName: z.string().regex(FILE_NAME_PATTERN, "Invalid file reference."),
         mimeType: z.enum(ACCEPTED_MIME_TYPES),
-        data: z.string().min(1),
       }),
     )
     .min(1, "Upload at least one file.")
@@ -48,11 +58,6 @@ function jsonError(message: string, status: number) {
   return Response.json({ error: message }, { status });
 }
 
-function stripDataUrl(data: string) {
-  const comma = data.indexOf(",");
-  return data.startsWith("data:") && comma !== -1 ? data.slice(comma + 1) : data;
-}
-
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -71,26 +76,48 @@ export async function POST(request: Request) {
     return jsonError(message, 400);
   }
 
-  const fileParts: FilePart[] = parsed.data.files.map((file) => ({
-    type: "file",
-    data: stripDataUrl(file.data),
-    mediaType: file.mimeType,
-    filename: file.name,
-  }));
-
-  // base64 is ~4/3 the size of the raw bytes
-  const approxBytes = fileParts.reduce(
-    (sum, part) => sum + ((part.data as string).length * 3) / 4,
-    0,
-  );
-  if (approxBytes > MAX_TOTAL_BYTES) {
-    return jsonError(
-      `Files are too large together (max ${Math.round(MAX_TOTAL_BYTES / 1024 / 1024)} MB).`,
-      413,
-    );
-  }
+  const refs = parsed.data.files;
+  const fileNames = [...new Set(refs.map((f) => f.fileName))];
 
   try {
+    // Look every file up with our key: this proves it was uploaded to this
+    // project, and gives us its real type and size rather than trusting the client.
+    let uploaded: GeminiFile[];
+    try {
+      uploaded = await Promise.all(refs.map((f) => waitUntilActive(f.fileName)));
+    } catch (error) {
+      if (error instanceof GeminiFilesError && (error.status === 404 || error.status === 403)) {
+        return jsonError("An uploaded file has expired or wasn't found. Please upload it again.", 400);
+      }
+      throw error;
+    }
+
+    let total = 0;
+    for (const file of uploaded) {
+      const size = Number(file.sizeBytes ?? 0);
+      total += size;
+      if (!(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.mimeType)) {
+        return jsonError("Only PDF, PNG, JPG/JPEG and WEBP files are supported.", 400);
+      }
+      if (size > MAX_FILE_BYTES) {
+        return jsonError(`Files must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
+      }
+    }
+    if (total > MAX_TOTAL_BYTES) {
+      return jsonError(
+        `Files are too large together (max ${MAX_TOTAL_BYTES / 1024 / 1024} MB).`,
+        413,
+      );
+    }
+
+    // Files API URLs are passed to Gemini by reference; the SDK doesn't download them.
+    const fileParts: FilePart[] = uploaded.map((file, i) => ({
+      type: "file",
+      data: new URL(file.uri),
+      mediaType: file.mimeType,
+      filename: refs[i].name,
+    }));
+
     const { object } = await generateObject({
       model: google("gemini-3.5-flash-lite"),
       schema: studyKitSchema,
@@ -129,7 +156,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[generate-study-kit]", error);
 
-    if (LoadAPIKeyError.isInstance(error)) {
+    if (LoadAPIKeyError.isInstance(error) || error instanceof MissingApiKeyError) {
       return jsonError(
         "Server is missing GOOGLE_GENERATIVE_AI_API_KEY. Add it to .env.local and restart.",
         500,
@@ -154,6 +181,12 @@ export async function POST(request: Request) {
       }
       return jsonError(`AI provider error: ${error.message}`, 502);
     }
+    if (error instanceof GeminiFilesError) {
+      return jsonError(error.message, error.status === 429 ? 429 : 502);
+    }
     return jsonError("Something went wrong while generating your study kit.", 500);
+  } finally {
+    // The kit is saved in the browser, so Google's copies aren't needed any more.
+    await Promise.all(fileNames.map(deleteFile));
   }
 }

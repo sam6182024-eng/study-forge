@@ -2,21 +2,13 @@
 
 import { useState } from "react";
 import { BookOpen, Layers, ListChecks } from "lucide-react";
-import type { StudyKit, UploadPayloadFile } from "@/lib/schema";
+import type { StudyKit } from "@/lib/schema";
 import { quizPercent, saveKit, useHistory } from "@/lib/store";
+import { uploadFiles } from "@/lib/upload";
 import { Header } from "./Header";
 import { ImportButton } from "./ImportButton";
 import { UploadZone, type PendingFile } from "./UploadZone";
-import { LOADING_STEPS, Workspace, WorkspaceSkeleton } from "./Workspace";
-
-function readAsDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-    reader.readAsDataURL(file);
-  });
-}
+import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from "./Workspace";
 
 export function StudyStudio() {
   const history = useHistory();
@@ -24,6 +16,7 @@ export function StudyStudio() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState<string>(LOADING_STEPS[0]);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const active = history.find((k) => k.id === activeId) ?? null;
@@ -35,13 +28,12 @@ export function StudyStudio() {
     setError(null);
     let advance: ReturnType<typeof setTimeout> | undefined;
     try {
-      const payload: UploadPayloadFile[] = await Promise.all(
-        files.map(async ({ file }) => ({
-          name: file.name,
-          mimeType: file.type,
-          data: await readAsDataUrl(file),
-        })),
+      // Files go straight from the browser to Google; only references reach our API.
+      const refs = await uploadFiles(
+        files.map((f) => f.file),
+        (sent, total) => setUploadProgress({ sent, total }),
       );
+      setUploadProgress(null);
       // The model call is one request with no progress events, so move to the
       // final step after a short wait rather than faking a percentage.
       setLoadingMessage(LOADING_STEPS[1]);
@@ -49,7 +41,7 @@ export function StudyStudio() {
       const res = await fetch("/api/generate-study-kit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: payload }),
+        body: JSON.stringify({ files: refs }),
       });
       const json = (await res.json().catch(() => null)) as
         | { kit: StudyKit }
@@ -71,6 +63,7 @@ export function StudyStudio() {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       clearTimeout(advance);
+      setUploadProgress(null);
       setIsLoading(false);
     }
   }
@@ -132,7 +125,7 @@ export function StudyStudio() {
 
         <div className="min-w-0">
           {isLoading ? (
-            <WorkspaceSkeleton message={loadingMessage} />
+            <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
           ) : active ? (
             <Workspace key={active.id} saved={active} />
           ) : (

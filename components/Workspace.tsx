@@ -89,13 +89,26 @@ export function Workspace({ saved }: { saved: SavedKit }) {
 }
 
 export const LOADING_STEPS = [
-  "Reading uploaded files...",
+  "Uploading files...",
   "Analyzing document with Gemini...",
   "Generating summary, flashcards, and quizzes...",
 ] as const;
 
-export function WorkspaceSkeleton({ message }: { message: string }) {
+export type UploadProgress = { sent: number; total: number };
+
+function mb(bytes: number) {
+  return (bytes / 1024 / 1024).toFixed(1);
+}
+
+export function WorkspaceSkeleton({
+  message,
+  upload,
+}: {
+  message: string;
+  upload?: UploadProgress | null;
+}) {
   const step = Math.max(0, LOADING_STEPS.indexOf(message as (typeof LOADING_STEPS)[number]));
+  const pct = upload && upload.total > 0 ? Math.min(100, (upload.sent / upload.total) * 100) : 0;
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 sm:p-7" aria-busy="true">
@@ -113,6 +126,19 @@ export function WorkspaceSkeleton({ message }: { message: string }) {
         >
           {message}
         </p>
+        {step === 0 && upload && (
+          <div className="mt-3 w-full max-w-xs">
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-200"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-xs tabular-nums text-muted">
+              {Math.round(pct)}% · {mb(upload.sent)} of {mb(upload.total)} MB
+            </p>
+          </div>
+        )}
         <ol className="mt-4 flex items-center gap-2" aria-label="Progress">
           {LOADING_STEPS.map((label, i) => (
             <li key={label} className="flex items-center gap-2">

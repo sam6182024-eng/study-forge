@@ -62,11 +62,13 @@ export type StudyKit = z.infer<typeof studyKitSchema>;
 export type Flashcard = StudyKit["flashcards"][number];
 export type QuizQuestion = StudyKit["quiz"][number];
 
-export type UploadPayloadFile = {
+/** A file the browser has already uploaded to the Gemini Files API. */
+export type UploadedFileRef = {
+  /** Original file name, shown to the model and saved with the kit. */
   name: string;
+  /** Google's resource name, e.g. "files/abc123". */
+  fileName: string;
   mimeType: string;
-  /** base64 data URL, e.g. data:application/pdf;base64,.... */
-  data: string;
 };
 
 export const ACCEPTED_MIME_TYPES = [
@@ -76,6 +78,8 @@ export const ACCEPTED_MIME_TYPES = [
   "image/webp",
 ] as const;
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
-export const MAX_TOTAL_BYTES = 18 * 1024 * 1024; // keep under Gemini's inline request limit
+// Files go straight from the browser to the Gemini Files API, so these are
+// Gemini's limits rather than this server's: PDFs are capped at 50 MB.
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 export const MAX_FILES = 10;
