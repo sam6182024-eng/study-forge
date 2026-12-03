@@ -235,6 +235,19 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
   });
   w.space(8);
 
+  if (kit.summary.sections.length) {
+    w.subHeading("In Depth");
+    for (const { heading, content } of kit.summary.sections) {
+      // Keep each heading with at least the start of its text.
+      w.keepTogether(w.measure(heading, { size: 11.5, bold: true }) + 30);
+      w.text(heading, { size: 11.5, bold: true });
+      w.space(1.5);
+      w.text(content.trim(), { size: 10.5 });
+      w.space(5);
+    }
+    w.space(3);
+  }
+
   w.subHeading("Key Takeaways");
   for (const point of kit.summary.keyPoints) {
     w.hanging("bullet", point, { size: 11, gutter: 5 });
@@ -298,8 +311,16 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
       w.keepTogether(12);
       w.text("KEY EXPLANATION", { size: 8, bold: true, color: ACCENT });
       w.space(1);
-      w.text(lp.keyExplanation, { size: 10.5 });
+      w.text(lp.keyExplanation.trim(), { size: 10.5 });
       w.space(4.5);
+
+      if (lp.example) {
+        w.keepTogether(12);
+        w.text("WORKED EXAMPLE", { size: 8, bold: true, color: ACCENT });
+        w.space(1);
+        w.text(lp.example.trim(), { size: 10.5 });
+        w.space(4.5);
+      }
 
       w.keepTogether(16);
       w.text("CHECK YOURSELF", { size: 8, bold: true, color: ACCENT });

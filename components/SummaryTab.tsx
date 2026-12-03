@@ -1,5 +1,6 @@
-import { BookOpen, Check, Tag } from "lucide-react";
+import { BookOpen, Check, ListTree, Tag } from "lucide-react";
 import type { StudyKit } from "@/lib/schema";
+import { Paragraphs } from "./Paragraphs";
 
 export function SummaryTab({ summary }: { summary: StudyKit["summary"] }) {
   return (
@@ -8,15 +9,24 @@ export function SummaryTab({ summary }: { summary: StudyKit["summary"] }) {
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
           <BookOpen className="size-4" /> Overview
         </h3>
-        <div className="mt-3 space-y-3 text-[15px] leading-7">
-          {summary.overview
-            .split(/\n{2,}/)
-            .filter(Boolean)
-            .map((para, i) => (
-              <p key={i}>{para}</p>
-            ))}
-        </div>
+        <Paragraphs text={summary.overview} className="mt-3 space-y-3 text-[15px] leading-7" />
       </section>
+
+      {summary.sections.length > 0 && (
+        <section>
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <ListTree className="size-4" /> In depth
+          </h3>
+          <div className="mt-3 space-y-6">
+            {summary.sections.map(({ heading, content }, i) => (
+              <div key={i} className="border-l-2 border-accent/40 pl-4">
+                <h4 className="font-semibold">{heading}</h4>
+                <Paragraphs text={content} className="mt-2 space-y-3 text-[15px] leading-7 text-ink/90" />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">

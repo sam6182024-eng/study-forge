@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { StudyKit } from "./schema";
+import { upgradeStoredKit, type StudyKit } from "./schema";
 import { localDay, schedule, type CardSchedule, type Rating } from "./srs";
 
 /** Latest full-exam result. Retakes update missedIds and leave the score as-is. */
@@ -94,13 +94,9 @@ function readHistory(): SavedKit[] {
   cachedRaw = raw;
   try {
     const parsed = raw ? (JSON.parse(raw) as SavedKit[]) : EMPTY;
-    // Kits saved before learning points existed have no learningPoints array.
+    // Older kits lack learning points, summary sections and worked examples.
     cachedHistory = Array.isArray(parsed)
-      ? parsed.map((k) =>
-          Array.isArray(k.kit?.learningPoints)
-            ? k
-            : { ...k, kit: { ...k.kit, learningPoints: [] } },
-        )
+      ? parsed.map((k) => ({ ...k, kit: upgradeStoredKit(k.kit) }))
       : EMPTY;
   } catch {
     cachedHistory = EMPTY;

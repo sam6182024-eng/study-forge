@@ -1,127 +1,166 @@
 import { z } from "zod";
 
-// Gemini refuses schemas with too many states, and length limits on arrays
-// nested inside arrays (plus number bounds) blow that up. So these nested
-// shapes carry no bounds: the prompt asks for 3 questions x 4 options, and the
-// API route enforces it after generation (see normaliseLearningPoints).
+// Gemini refuses schemas with "too many states". Array length limits, number
+// bounds and long descriptions all add states, so the schema sent to Gemini
+// has none of them and short descriptions; the detailed guidance lives in the
+// prompt, and normaliseKit enforces the limits after generation.
+
 const miniQuestionSchema = z.object({
   question: z.string(),
-  options: z.array(z.string()).describe("Exactly 4 answer choices."),
-  correctIndex: z.number().int().describe("Zero-based index into options of the correct answer."),
-  explanation: z.string().describe("Why the correct answer is right."),
+  options: z.array(z.string()).describe("4 answer choices."),
+  correctIndex: z.number().int().describe("Zero-based index of the correct option."),
+  explanation: z.string().describe("Why it is right and the others are wrong."),
 });
 
 const learningPointSchema = z.object({
-  id: z.string().describe('"LP-1", "LP-2", ... in order.'),
-  number: z.number().int().describe("1, 2, 3, ... in order."),
-  title: z.string().describe("Short, specific concept title."),
-  objective: z
-    .string()
-    .describe("1–2 sentence measurable learning objective: what the student must be able to do."),
-  keyExplanation: z.string().describe("Concise, focused explanation of this single concept."),
-  miniQuiz: z
-    .array(miniQuestionSchema)
-    .describe("Exactly 3 questions that test ONLY this learning point."),
+  id: z.string().describe('"LP-1", "LP-2", ...'),
+  number: z.number().int(),
+  title: z.string(),
+  objective: z.string(),
+  keyExplanation: z.string().describe("2-4 paragraphs."),
+  example: z.string().describe("A worked example or application."),
+  miniQuiz: z.array(miniQuestionSchema).describe("Exactly 3 questions."),
 });
 
-const learningPointsSchema = z
-  .array(learningPointSchema)
-  .describe("4 to 8 distinct, numbered learning objectives covering the material.");
+const summarySectionsSchema = z.array(
+  z.object({
+    heading: z.string(),
+    content: z.string().describe("1-3 detailed paragraphs."),
+  }),
+);
 
-export const MINI_QUIZ_LENGTH = 3;
+const summarySchema = z.object({
+  overview: z.string().describe("3-5 paragraphs."),
+  sections: summarySectionsSchema,
+  keyPoints: z.array(z.string()),
+  keyTerms: z.array(z.object({ term: z.string(), definition: z.string() })),
+});
+
+const flashcardSchema = z.object({
+  id: z.string(),
+  front: z.string(),
+  back: z.string(),
+});
+
+const quizQuestionSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  options: z.array(z.string()).describe("4 answer choices."),
+  correctIndex: z.number().int().describe("Zero-based index of the correct option."),
+  explanation: z.string().describe("Why it is right and the others are wrong."),
+});
+
+/** What Gemini must return. */
+export const studyKitSchema = z.object({
+  title: z.string(),
+  summary: summarySchema,
+  flashcards: z.array(flashcardSchema),
+  quiz: z.array(quizQuestionSchema),
+  learningPoints: z.array(learningPointSchema),
+});
+
+/** Upper limits, enforced after generation by normaliseKit. */
+export const KIT_LIMITS = {
+  keyPoints: 15,
+  keyTerms: 20,
+  sections: 10,
+  flashcards: 25,
+  quiz: 20,
+  learningPoints: 10,
+  miniQuiz: 3,
+} as const;
+
+export const MINI_QUIZ_LENGTH = KIT_LIMITS.miniQuiz;
+
+/** A multiple-choice question with 2-6 options and a valid answer index. */
+function wellFormed(q: { options: string[]; correctIndex: number }) {
+  return (
+    q.options.length >= 2 &&
+    q.options.length <= 6 &&
+    Number.isInteger(q.correctIndex) &&
+    q.correctIndex >= 0 &&
+    q.correctIndex < q.options.length
+  );
+}
 
 /**
- * Keeps only well-formed mini-quiz questions (2–6 options, valid answer
- * index), at most 3 per point, drops points left with none, and renumbers
- * ids and numbers to match display order.
+ * Keeps only well-formed mini-quiz questions, at most 3 per point, drops
+ * points left with none, and renumbers ids and numbers to match display order.
  */
 export function normaliseLearningPoints<T extends { learningPoints: LearningPoint[] }>(kit: T): T {
   const learningPoints = kit.learningPoints
-    .map((lp) => ({
-      ...lp,
-      miniQuiz: lp.miniQuiz
-        .filter(
-          (q) =>
-            q.options.length >= 2 &&
-            q.options.length <= 6 &&
-            Number.isInteger(q.correctIndex) &&
-            q.correctIndex >= 0 &&
-            q.correctIndex < q.options.length,
-        )
-        .slice(0, MINI_QUIZ_LENGTH),
-    }))
+    .map((lp) => ({ ...lp, miniQuiz: lp.miniQuiz.filter(wellFormed).slice(0, MINI_QUIZ_LENGTH) }))
     .filter((lp) => lp.miniQuiz.length > 0)
+    .slice(0, KIT_LIMITS.learningPoints)
     .map((lp, i) => ({ ...lp, id: `LP-${i + 1}`, number: i + 1 }));
   return { ...kit, learningPoints };
 }
 
-export const studyKitSchema = z.object({
-  title: z
-    .string()
-    .describe("A concise topic title (max ~8 words) detected from the material."),
-  summary: z.object({
-    overview: z
-      .string()
-      .describe("A clear 1–3 paragraph overview of the material."),
-    keyPoints: z
-      .array(z.string())
-      .min(3)
-      .max(10)
-      .describe("The most important takeaways, one sentence each."),
-    keyTerms: z
-      .array(
-        z.object({
-          term: z.string(),
-          definition: z.string(),
-        }),
-      )
-      .min(3)
-      .max(14)
-      .describe("Glossary of important terms with short definitions."),
-  }),
-  flashcards: z
-    .array(
-      z.object({
-        id: z.string(),
-        front: z.string().describe("A question, prompt or term."),
-        back: z.string().describe("The concise answer or explanation."),
-      }),
-    )
-    .min(8)
-    .max(12),
-  quiz: z
-    .array(
-      z.object({
-        id: z.string(),
-        question: z.string(),
-        options: z
-          .array(z.string())
-          .min(2)
-          .max(6)
-          .describe("Answer choices, usually 4."),
-        correctIndex: z
-          .number()
-          .int()
-          .min(0)
-          .describe("Zero-based index into options of the correct answer."),
-        explanation: z
-          .string()
-          .describe("Why the correct answer is right and the others are not."),
-      }),
-    )
-    .min(5)
-    .max(10),
-  learningPoints: learningPointsSchema,
-});
+/**
+ * Cleans up a freshly generated kit: trims every list to KIT_LIMITS, drops
+ * malformed quiz questions and empty items, and gives cards and questions
+ * fresh unique ids.
+ */
+export function normaliseKit(kit: StudyKit): StudyKit {
+  const filled = (s: string) => s.trim().length > 0;
+  return normaliseLearningPoints({
+    ...kit,
+    summary: {
+      ...kit.summary,
+      sections: kit.summary.sections
+        .filter((s) => filled(s.heading) && filled(s.content))
+        .slice(0, KIT_LIMITS.sections),
+      keyPoints: kit.summary.keyPoints.filter(filled).slice(0, KIT_LIMITS.keyPoints),
+      keyTerms: kit.summary.keyTerms
+        .filter((t) => filled(t.term) && filled(t.definition))
+        .slice(0, KIT_LIMITS.keyTerms),
+    },
+    flashcards: kit.flashcards
+      .filter((c) => filled(c.front) && filled(c.back))
+      .slice(0, KIT_LIMITS.flashcards)
+      .map((card, i) => ({ ...card, id: `f${i + 1}` })),
+    quiz: kit.quiz
+      .filter(wellFormed)
+      .slice(0, KIT_LIMITS.quiz)
+      .map((q, i) => ({ ...q, id: `q${i + 1}` })),
+  });
+}
 
 /**
- * What Gemini must return. Kits saved or exported before learning points
- * existed lack them, so storage and imports accept a missing array.
+ * Validates kits loaded from an imported file. Kits made before learning
+ * points, summary sections or worked examples existed lack them, so those
+ * default to empty.
  */
 export const storedKitSchema = studyKitSchema.extend({
-  learningPoints: learningPointsSchema.default([]),
+  summary: summarySchema.extend({ sections: summarySectionsSchema.default([]) }),
+  flashcards: z.array(flashcardSchema).min(1),
+  quiz: z
+    .array(
+      quizQuestionSchema.extend({
+        options: z.array(z.string()).min(2).max(6),
+        correctIndex: z.number().int().min(0),
+      }),
+    )
+    .min(1),
+  learningPoints: z
+    .array(learningPointSchema.extend({ example: z.string().default("") }))
+    .default([]),
 });
 
+/** Fills in fields that older saved kits don't have (no validation). */
+export function upgradeStoredKit(kit: StudyKit): StudyKit {
+  const summary = kit.summary ?? { overview: "", sections: [], keyPoints: [], keyTerms: [] };
+  return {
+    ...kit,
+    summary: { ...summary, sections: Array.isArray(summary.sections) ? summary.sections : [] },
+    learningPoints: Array.isArray(kit.learningPoints)
+      ? kit.learningPoints.map((lp) => ({
+          ...lp,
+          example: typeof lp.example === "string" ? lp.example : "",
+        }))
+      : [],
+  };
+}
 export type StudyKit = z.infer<typeof studyKitSchema>;
 export type Flashcard = StudyKit["flashcards"][number];
 export type QuizQuestion = StudyKit["quiz"][number];

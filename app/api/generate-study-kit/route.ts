@@ -13,7 +13,7 @@ import {
   MAX_FILE_BYTES,
   MAX_FILES,
   MAX_TOTAL_BYTES,
-  normaliseLearningPoints,
+  normaliseKit,
   studyKitSchema,
 } from "@/lib/schema";
 import {
@@ -51,21 +51,39 @@ const requestSchema = z.object({
 const INSTRUCTIONS = `You are StudyForge, an expert tutor and exam writer.
 Study the attached material (PDF pages and/or images of notes, slides or textbooks) and build a study kit grounded ONLY in that material.
 
+Be detailed and specific. A student should be able to revise from this kit without the original material,
+so include the actual facts, figures, names, dates, formulas, steps, causes and examples from the material,
+not vague descriptions of what it "discusses". Cover all of the material, not just the first part.
+Scale the amount to the material: a short handout gets the lower end of each range, a long chapter or
+several files get the upper end.
+
 Rules:
 - title: concise topic title detected from the material.
-- summary.overview: a clear, well-organised overview for a student.
-- summary.keyPoints: the most important takeaways, one sentence each.
-- summary.keyTerms: important terms with short, precise definitions.
-- flashcards: between 8 and 12 cards. Fronts are questions, prompts or terms; backs are concise answers.
-- quiz: between 5 and 10 multiple-choice questions, each with 4 plausible options, exactly one correct.
-  correctIndex is the ZERO-BASED index of the correct option. Vary the position of the correct answer.
-  Each explanation says why the answer is correct.
-- learningPoints: break the material into 4 to 8 distinct, numbered learning objectives that together cover it.
+- summary.overview: 3 to 5 paragraphs separated by blank lines: what the material covers, its main ideas,
+  how they connect, and why they matter.
+- summary.sections: one entry per major topic or section of the material, in the material's order
+  (usually 3 to 8). Each has a heading and 1 to 3 detailed paragraphs with that part's specific content.
+- summary.keyPoints: 6 to 15 of the most important takeaways, 1–2 specific sentences each.
+- summary.keyTerms: 6 to 20 important terms, each with a precise 1–2 sentence definition and a short
+  example where it helps.
+- flashcards: 12 to 25 cards. Mix kinds: definitions, explaining why or how, cause and effect, comparing
+  two ideas, applying a concept, and formulas or key figures. Fronts are specific questions, not bare
+  topic names. Backs are complete answers in 1–3 sentences with the reason or an example where it helps.
+- quiz: 10 to 20 multiple-choice questions, each with 4 plausible options and exactly one correct.
+  Mix straightforward recall with questions that test understanding and application (scenarios,
+  "which best explains", calculations where the material has them). Wrong options should be believable
+  misconceptions, not obviously silly. correctIndex is the ZERO-BASED index of the correct option; vary
+  its position. Each explanation says why the answer is right and briefly why each other option is wrong.
+- learningPoints: break the material into 4 to 10 distinct, numbered learning objectives that together cover it.
   id is "LP-1", "LP-2", ... and number is 1, 2, ... in teaching order.
   title is a short, specific concept name. objective is 1–2 sentences stating what the student must be able
-  to do (use measurable verbs: explain, calculate, compare, identify...). keyExplanation teaches only that concept.
+  to do (use measurable verbs: explain, calculate, compare, identify...). keyExplanation teaches only that
+  concept in 2 to 4 paragraphs separated by blank lines: what it is, how and why it works, and common
+  mistakes or misconceptions. example is a concrete worked example, calculation or real-world application,
+  step by step where that helps.
   miniQuiz has exactly 3 multiple-choice questions, each with exactly 4 options, that test ONLY that learning
-  point (not other points). correctIndex is zero-based; vary its position.
+  point (not other points). correctIndex is zero-based; vary its position. Each explanation says why the
+  answer is right and why the other options are wrong.
 - Use short unique ids such as "f1", "f2" and "q1", "q2".
 - If the material is unreadable or empty, still return the best kit you can and say so in the overview.`;
 
@@ -215,18 +233,12 @@ export async function POST(request: Request) {
       ],
     });
 
-    // Normalise: guarantee unique ids and drop quiz items with an invalid answer index.
-    // Learning point limits are enforced here because Gemini can't take them in the schema.
-    const kit = normaliseLearningPoints({
-      ...object,
-      flashcards: object.flashcards.map((card, i) => ({ ...card, id: `f${i + 1}` })),
-      quiz: object.quiz
-        .filter((q) => q.correctIndex >= 0 && q.correctIndex < q.options.length)
-        .map((q, i) => ({ ...q, id: `q${i + 1}` })),
-    });
+    // Count limits and answer-index checks happen here because Gemini can't
+    // take them in the schema; this also gives cards and questions unique ids.
+    const kit = normaliseKit(object);
 
-    if (kit.quiz.length === 0) {
-      return jsonError("The model returned an unusable quiz. Please try again.", 502);
+    if (kit.quiz.length === 0 || kit.flashcards.length === 0) {
+      return jsonError("The model returned an unusable study kit. Please try again.", 502);
     }
 
     succeeded = true;

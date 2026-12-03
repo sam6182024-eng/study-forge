@@ -12,6 +12,7 @@ import {
   type SavedKit,
 } from "@/lib/store";
 import { MiniQuiz, type MiniQuizItem } from "./MiniQuiz";
+import { Paragraphs } from "./Paragraphs";
 
 const STATUS: Record<MasteryStatus, { label: string; className: string }> = {
   unattempted: { label: "Unattempted", className: "bg-surface-2 text-muted border-line" },
@@ -182,7 +183,18 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                   <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted">
                     Key explanation
                   </p>
-                  <p className="mt-1 leading-7 text-ink/90">{lp.keyExplanation}</p>
+                  <Paragraphs
+                    text={lp.keyExplanation}
+                    className="mt-1 space-y-3 leading-7 text-ink/90"
+                  />
+                  {lp.example && (
+                    <div className="mt-4 rounded-xl border border-accent/30 bg-accent-soft p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+                        Worked example
+                      </p>
+                      <Paragraphs text={lp.example} className="mt-1 space-y-2 leading-7 whitespace-pre-line" />
+                    </div>
+                  )}
 
                   {percent != null && score && (
                     <p className="mt-4 text-xs text-muted">
