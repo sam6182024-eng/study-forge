@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Flashcard } from "@/lib/schema";
 import { recordCardReview, toggleReview, type SavedKit } from "@/lib/store";
+import { FormattedText } from "./FormattedText";
 import {
   daysBetween,
   describeDays,
@@ -394,14 +395,14 @@ function FlipCard({
         <div className="absolute inset-0 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-sm backface-hidden group-focus-visible:ring-2 group-focus-visible:ring-accent">
           <span className="text-xs font-medium uppercase tracking-wider text-muted">Question</span>
           <p className="m-auto max-h-full overflow-y-auto text-center text-xl leading-relaxed font-medium">
-            {card.front}
+            <FormattedText text={card.front} />
           </p>
           <span className="text-center text-xs text-muted">Click or press Space to flip</span>
         </div>
         <div className="absolute inset-0 flex rotate-y-180 flex-col rounded-2xl border border-accent/40 bg-accent-soft p-6 shadow-sm backface-hidden">
           <span className="text-xs font-medium uppercase tracking-wider text-accent">Answer</span>
           <p className="m-auto max-h-full overflow-y-auto text-center text-lg leading-relaxed">
-            {card.back}
+            <FormattedText text={card.back} />
           </p>
         </div>
       </div>

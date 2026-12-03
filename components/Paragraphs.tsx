@@ -1,3 +1,5 @@
+import { FormattedText } from "./FormattedText";
+
 /** Renders text with blank-line-separated paragraphs as separate <p> elements. */
 export function Paragraphs({ text, className }: { text: string; className?: string }) {
   const paragraphs = text
@@ -7,7 +9,7 @@ export function Paragraphs({ text, className }: { text: string; className?: stri
   return (
     <div className={className}>
       {paragraphs.map((para, i) => (
-        <p key={i}>{para}</p>
+        <p key={i}><FormattedText text={para} /></p>
       ))}
     </div>
   );

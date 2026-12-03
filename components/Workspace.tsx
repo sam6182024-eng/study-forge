@@ -10,6 +10,7 @@ import { QuizTab } from "./QuizTab";
 import { ReviewTab } from "./ReviewTab";
 import { MasteryTab } from "./MasteryTab";
 import { ExportButtons } from "./ExportButtons";
+import { FormattedText } from "./FormattedText";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: BookOpen },
@@ -47,7 +48,7 @@ export function Workspace({ saved }: { saved: SavedKit }) {
               })}
               {percent != null && <span className="tabular-nums"> · Last exam {percent}%</span>}
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{kit.title}</h1>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight"><FormattedText text={kit.title} /></h1>
           </div>
           <ExportButtons saved={saved} />
         </div>

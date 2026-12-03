@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight, CircleCheck, CircleX, Repeat, RotateCcw, Trophy } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
 import { recordQuizResult, resolveMissed } from "@/lib/store";
+import { FormattedText } from "./FormattedText";
 
 const LETTERS = "ABCDEF";
 
@@ -110,15 +111,15 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
                   )}
                   <div className="min-w-0 text-sm">
                     <p className="font-medium">
-                      {i + 1}. {item.question}
+                      {i + 1}. <FormattedText text={item.question} />
                     </p>
                     {!ok && (
                       <p className="mt-1.5 text-bad">
-                        Your answer: {item.options[answers[item.id]] ?? "—"}
+                        Your answer: <FormattedText text={item.options[answers[item.id]] ?? "—"} />
                       </p>
                     )}
-                    <p className="mt-1 text-good">Correct: {item.options[item.correctIndex]}</p>
-                    <p className="mt-2 leading-6 text-muted">{item.explanation}</p>
+                    <p className="mt-1 text-good">Correct: <FormattedText text={item.options[item.correctIndex]} /></p>
+                    <p className="mt-2 leading-6 text-muted"><FormattedText text={item.explanation} /></p>
                   </div>
                 </div>
               </li>
@@ -159,7 +160,7 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
         })}
       </div>
 
-      <h3 className="mt-6 text-lg leading-relaxed font-medium">{q.question}</h3>
+      <h3 className="mt-6 text-lg leading-relaxed font-medium"><FormattedText text={q.question} /></h3>
 
       <div className="mt-5 space-y-2.5">
         {q.options.map((opt, i) => {
@@ -189,7 +190,7 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
               >
                 {LETTERS[i]}
               </span>
-              <span className="flex-1 leading-6">{opt}</span>
+              <span className="flex-1 leading-6"><FormattedText text={opt} /></span>
               {answered && isAnswer && <CircleCheck className="size-5 shrink-0 text-good" />}
               {answered && isPicked && !isAnswer && <CircleX className="size-5 shrink-0 text-bad" />}
             </button>
@@ -207,7 +208,7 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
           <p className={`font-semibold ${isCorrect ? "text-good" : "text-bad"}`}>
             {isCorrect ? "Correct!" : `Not quite — the answer is ${LETTERS[q.correctIndex]}.`}
           </p>
-          <p className="mt-1">{q.explanation}</p>
+          <p className="mt-1"><FormattedText text={q.explanation} /></p>
         </div>
       )}
 

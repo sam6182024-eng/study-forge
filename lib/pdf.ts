@@ -1,6 +1,7 @@
 import type { jsPDF } from "jspdf";
 import { MASTERY_THRESHOLD, masteryStatus, pointPercent, type SavedKit } from "./store";
 import { downloadBlob, fileNameFor } from "./export";
+import { mathToPlainText } from "./math";
 
 /* ---------------- layout constants (mm, A4 portrait) ---------------- */
 
@@ -43,12 +44,18 @@ const REPLACEMENTS: Record<string, string> = {
   "⁶": "^6", "⁷": "^7", "⁸": "^8", "⁹": "^9", "⁻": "^-",
   "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
   "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
+  "⁺": "^+", "₊": "+", "₋": "-", "⇌": "<=>", "↑": "(up)", "↓": "(down)",
+  "∓": "-/+", "≡": "===", "∝": "proportional to", "∂": "d", "∇": "nabla",
+  "∫": "integral of ", "ζ": "zeta", "η": "eta", "ν": "nu", "ξ": "xi",
+  "ρ": "rho", "τ": "tau", "χ": "chi", "ψ": "psi", "Γ": "Gamma", "Θ": "Theta",
+  "Λ": "Lambda", "Π": "Pi", "Φ": "Phi", "Ψ": "Psi",
   " ": " ", "​": "", "﻿": "",
 };
 
 function clean(text: string) {
   let out = "";
-  for (const ch of text.replace(/\r\n?/g, "\n").replace(/\t/g, "  ")) {
+  // The PDF can't render LaTeX, so math becomes readable plain text first.
+  for (const ch of mathToPlainText(text).replace(/\r\n?/g, "\n").replace(/\t/g, "  ")) {
     if (ch in REPLACEMENTS) {
       out += REPLACEMENTS[ch];
     } else if (ch === "\n" || (ch >= " " && ch <= "~") || (ch >= "¡" && ch <= "ÿ")) {

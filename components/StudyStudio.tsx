@@ -10,6 +10,7 @@ import { defaultBackoffSeconds, MAX_AUTO_RETRIES } from "@/lib/retry";
 import { getUserKey, setUserKey, useHasUserKey } from "@/lib/user-key";
 import { initFake429FromUrl } from "@/lib/dev-fake-429";
 import { Header } from "./Header";
+import { FormattedText } from "./FormattedText";
 import { ImportButton } from "./ImportButton";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { UploadZone, type PendingFile } from "./UploadZone";
@@ -261,7 +262,7 @@ export function StudyStudio() {
                         k.id === activeId ? "bg-accent-soft text-ink" : "text-muted"
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate">{k.kit.title}</span>
+                      <span className="min-w-0 flex-1 truncate"><FormattedText text={k.kit.title} /></span>
                       <DueBadge count={dueCards(k.kit.flashcards, k.srs, today).length} />
                       {quizPercent(k.quizResult) != null && (
                         <span className="ml-auto shrink-0 text-xs tabular-nums">

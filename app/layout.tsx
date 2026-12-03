@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+// Before globals.css so the overrides there win.
+import "katex/dist/katex.min.css";
 import "./globals.css";
 import { InlineScript } from "@/components/InlineScript";
 

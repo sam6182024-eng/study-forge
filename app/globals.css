@@ -118,3 +118,16 @@ body {
 .fade-in {
   animation: fade-in 0.35s ease-out;
 }
+
+/* Math rendered by KaTeX (components/FormattedText.tsx) */
+.katex {
+  /* KaTeX's default 1.21em looks oversized next to body text. */
+  font-size: 1.05em;
+}
+.katex-display {
+  margin: 0.5em 0;
+  /* Long equations scroll instead of overflowing cards. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}

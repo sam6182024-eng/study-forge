@@ -9,6 +9,7 @@ import {
   toggleReview,
   type SavedKit,
 } from "@/lib/store";
+import { FormattedText } from "./FormattedText";
 
 const LETTERS = "ABCDEF";
 
@@ -166,11 +167,11 @@ function CardStep({
       <StepMeta index={index} total={total} label="Flagged flashcard" />
       <div className="mt-4 rounded-2xl border border-line bg-surface p-6">
         <p className="text-xs font-medium uppercase tracking-wider text-muted">Question</p>
-        <p className="mt-3 text-lg leading-relaxed font-medium">{card.front}</p>
+        <p className="mt-3 text-lg leading-relaxed font-medium"><FormattedText text={card.front} /></p>
         {revealed && (
           <div className="mt-4 rounded-xl border border-accent/30 bg-accent-soft p-4">
             <p className="text-xs font-medium uppercase tracking-wider text-accent">Answer</p>
-            <p className="mt-2 leading-relaxed">{card.back}</p>
+            <p className="mt-2 leading-relaxed"><FormattedText text={card.back} /></p>
           </div>
         )}
       </div>
@@ -224,7 +225,7 @@ function QuestionStep({
   return (
     <div>
       <StepMeta index={index} total={total} label="Missed question" />
-      <h3 className="mt-4 text-lg leading-relaxed font-medium">{question.question}</h3>
+      <h3 className="mt-4 text-lg leading-relaxed font-medium"><FormattedText text={question.question} /></h3>
       <div className="mt-4 space-y-2.5">
         {question.options.map((opt, i) => {
           const isAnswer = i === question.correctIndex;
@@ -253,7 +254,7 @@ function QuestionStep({
               >
                 {LETTERS[i]}
               </span>
-              <span className="flex-1 leading-6">{opt}</span>
+              <span className="flex-1 leading-6"><FormattedText text={opt} /></span>
               {answered && isAnswer && <CircleCheck className="size-5 shrink-0 text-good" />}
               {answered && isPicked && !isAnswer && <CircleX className="size-5 shrink-0 text-bad" />}
             </button>
@@ -270,7 +271,7 @@ function QuestionStep({
           <p className={`font-semibold ${correct ? "text-good" : "text-bad"}`}>
             {correct ? "Cleared from the queue." : "Still in the queue."}
           </p>
-          <p className="mt-1">{question.explanation}</p>
+          <p className="mt-1"><FormattedText text={question.explanation} /></p>
         </div>
       )}
       {answered && (

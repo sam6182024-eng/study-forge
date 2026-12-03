@@ -19,6 +19,7 @@ import {
   useTheme,
 } from "@/lib/store";
 import { dueCards, useToday } from "@/lib/srs";
+import { FormattedText } from "./FormattedText";
 
 /** " (3 due)" after the card count, or nothing. */
 function dueLabel(count: number) {
@@ -125,7 +126,7 @@ export function Header({ activeId, onSelect, onNew }: Props) {
                           item.id === activeId ? "bg-accent-soft" : ""
                         }`}
                       >
-                        <div className="truncate text-sm font-medium">{item.kit.title}</div>
+                        <div className="truncate text-sm font-medium"><FormattedText text={item.kit.title} /></div>
                         <div className="truncate text-xs text-muted">
                           {new Date(item.createdAt).toLocaleDateString(undefined, {
                             month: "short",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight, CircleCheck, CircleX, X } from "lucide-react";
 import type { MiniQuestion } from "@/lib/schema";
 import { MASTERY_THRESHOLD } from "@/lib/store";
+import { FormattedText } from "./FormattedText";
 
 const LETTERS = "ABCDEF";
 
@@ -79,7 +80,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
                 )}
                 <div className="min-w-0">
                   {showPointLabels && it.pointLabel && (
-                    <p className="text-xs text-muted">{it.pointLabel}</p>
+                    <p className="text-xs text-muted"><FormattedText text={it.pointLabel} /></p>
                   )}
                   <p>
                     {i + 1}. {it.question.question}
@@ -117,7 +118,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
       <div className="flex items-center justify-between gap-3 text-xs text-muted">
         <span>
           Question {current + 1} of {items.length}
-          {showPointLabels && item.pointLabel && <> · {item.pointLabel}</>}
+          {showPointLabels && item.pointLabel && <> · <FormattedText text={item.pointLabel} /></>}
         </span>
         <button
           onClick={onClose}
@@ -142,7 +143,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
         })}
       </div>
 
-      <p className="mt-4 font-medium leading-relaxed">{q.question}</p>
+      <p className="mt-4 font-medium leading-relaxed"><FormattedText text={q.question} /></p>
 
       <div className="mt-3 space-y-2">
         {q.options.map((opt, i) => {
@@ -172,7 +173,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
               >
                 {LETTERS[i]}
               </span>
-              <span className="flex-1 leading-5">{opt}</span>
+              <span className="flex-1 leading-5"><FormattedText text={opt} /></span>
             </button>
           );
         })}
@@ -188,7 +189,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
           <span className={`font-semibold ${isCorrect ? "text-good" : "text-bad"}`}>
             {isCorrect ? "Correct! " : `Not quite — the answer is ${LETTERS[q.correctIndex]}. `}
           </span>
-          {q.explanation}
+          <FormattedText text={q.explanation} />
         </div>
       )}
 

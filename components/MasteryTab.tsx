@@ -13,6 +13,7 @@ import {
 } from "@/lib/store";
 import { MiniQuiz, type MiniQuizItem } from "./MiniQuiz";
 import { Paragraphs } from "./Paragraphs";
+import { FormattedText } from "./FormattedText";
 
 const STATUS: Record<MasteryStatus, { label: string; className: string }> = {
   unattempted: { label: "Unattempted", className: "bg-surface-2 text-muted border-line" },
@@ -155,7 +156,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                 <span className="shrink-0 rounded-md bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">
                   Point {lp.number}
                 </span>
-                <span className="min-w-0 flex-1 font-medium">{lp.title}</span>
+                <span className="min-w-0 flex-1 font-medium"><FormattedText text={lp.title} /></span>
                 <span
                   className={`hidden shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium sm:inline ${STATUS[status].className}`}
                 >
@@ -179,7 +180,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Objective
                   </p>
-                  <p className="mt-1 leading-7">{lp.objective}</p>
+                  <p className="mt-1 leading-7"><FormattedText text={lp.objective} /></p>
                   <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted">
                     Key explanation
                   </p>

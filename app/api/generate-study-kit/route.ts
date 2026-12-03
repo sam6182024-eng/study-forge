@@ -85,7 +85,18 @@ Rules:
   point (not other points). correctIndex is zero-based; vary its position. Each explanation says why the
   answer is right and why the other options are wrong.
 - Use short unique ids such as "f1", "f2" and "q1", "q2".
-- If the material is unreadable or empty, still return the best kit you can and say so in the overview.`;
+- If the material is unreadable or empty, still return the best kit you can and say so in the overview.
+
+Symbols, formulas and math (applies to every field):
+- Write simple subscripts, superscripts, chemical formulas and symbols directly as Unicode characters,
+  never as LaTeX: H₂O, CO₂, 3 H₂SO₄, SO₄²⁻, Fe³⁺, x², 10⁻³ m, →, ⇌, Δ, ±, °, ≈, ≤, ≥, ×, ÷, µ, π, θ, √.
+  For example write "3 H₂SO₄", never "$3 \\text{H}_2\\text{SO}_4$".
+  Do this even when the source writes them in plain text: "C6H12O6" becomes C₆H₁₂O₆, "O2" becomes O₂,
+  "x^2" becomes x², "->" becomes →, "+/-" becomes ±, "deg C" becomes °C.
+- Use LaTeX only for what Unicode can't show clearly: fractions, roots of expressions, integrals, sums,
+  limits, matrices and multi-level exponents. Wrap it in $...$ inline, or $$...$$ for an equation on its
+  own. Never use \\text{} around chemical formulas, and never write LaTeX commands outside the $ signs.
+- Because $ marks math, write money with a currency word or code instead (e.g. "5 dollars", "USD 5").`;
 
 
 type ErrorBody = { error: string; code: ApiErrorCode; retryAfterSeconds: number | null };
