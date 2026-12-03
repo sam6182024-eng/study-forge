@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Layers, ListChecks, RotateCcw } from "lucide-react";
+import { BookOpen, Layers, ListChecks, LoaderCircle, RotateCcw } from "lucide-react";
 import { quizPercent, type SavedKit } from "@/lib/store";
 import { SummaryTab } from "./SummaryTab";
 import { FlashcardsTab } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
 import { ReviewTab } from "./ReviewTab";
+import { ExportButtons } from "./ExportButtons";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: BookOpen },
@@ -29,15 +30,20 @@ export function Workspace({ saved }: { saved: SavedKit }) {
   return (
     <section className="rounded-2xl border border-line bg-surface">
       <div className="border-b border-line px-5 pt-5 sm:px-7">
-        <p className="truncate text-xs text-muted">
-          From {saved.sourceNames.join(", ")} ·{" "}
-          {new Date(saved.createdAt).toLocaleString(undefined, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
-          {percent != null && <span className="tabular-nums"> · Last exam {percent}%</span>}
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{kit.title}</h1>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="truncate text-xs text-muted">
+              From {saved.sourceNames.join(", ")} ·{" "}
+              {new Date(saved.createdAt).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+              {percent != null && <span className="tabular-nums"> · Last exam {percent}%</span>}
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{kit.title}</h1>
+          </div>
+          <ExportButtons saved={saved} />
+        </div>
         <div role="tablist" className="mt-5 flex gap-1">
           {TABS.map(({ id, label, icon: Icon }) => {
             const count =
@@ -82,9 +88,54 @@ export function Workspace({ saved }: { saved: SavedKit }) {
   );
 }
 
-export function WorkspaceSkeleton() {
+export const LOADING_STEPS = [
+  "Reading uploaded files...",
+  "Analyzing document with Gemini...",
+  "Generating summary, flashcards, and quizzes...",
+] as const;
+
+export function WorkspaceSkeleton({ message }: { message: string }) {
+  const step = Math.max(0, LOADING_STEPS.indexOf(message as (typeof LOADING_STEPS)[number]));
+
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 sm:p-7" aria-busy="true">
+      <div className="mb-8 flex flex-col items-center rounded-xl border border-line bg-bg/50 px-4 py-6 text-center">
+        <span className="relative grid size-12 place-items-center">
+          <span className="absolute inset-0 animate-ping rounded-full bg-accent/20 [animation-duration:1.8s]" />
+          <span className="absolute inset-1 animate-pulse rounded-full bg-accent-soft" />
+          <LoaderCircle className="relative size-6 animate-spin text-accent" />
+        </span>
+        <p
+          key={message}
+          role="status"
+          aria-live="polite"
+          className="fade-in mt-4 text-sm font-medium"
+        >
+          {message}
+        </p>
+        <ol className="mt-4 flex items-center gap-2" aria-label="Progress">
+          {LOADING_STEPS.map((label, i) => (
+            <li key={label} className="flex items-center gap-2">
+              <span
+                title={label}
+                className={`block h-1.5 rounded-full transition-all duration-500 ${
+                  i < step
+                    ? "w-8 bg-accent"
+                    : i === step
+                      ? "w-8 animate-pulse bg-accent/70"
+                      : "w-8 bg-surface-2"
+                }`}
+              />
+              <span className="sr-only">
+                {label} {i < step ? "(done)" : i === step ? "(in progress)" : ""}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-xs text-muted">
+          Step {step + 1} of {LOADING_STEPS.length}
+        </p>
+      </div>
       <div className="skeleton h-3 w-40" />
       <div className="skeleton mt-3 h-7 w-2/3" />
       <div className="mt-6 flex gap-4">
@@ -103,9 +154,6 @@ export function WorkspaceSkeleton() {
           <div key={i} className="skeleton h-24" />
         ))}
       </div>
-      <p className="mt-6 text-center text-sm text-muted">
-        Reading your material and writing summary, flashcards and exam…
-      </p>
     </section>
   );
 }

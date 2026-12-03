@@ -5,8 +5,9 @@ import { BookOpen, Layers, ListChecks } from "lucide-react";
 import type { StudyKit, UploadPayloadFile } from "@/lib/schema";
 import { quizPercent, saveKit, useHistory } from "@/lib/store";
 import { Header } from "./Header";
+import { ImportButton } from "./ImportButton";
 import { UploadZone, type PendingFile } from "./UploadZone";
-import { Workspace, WorkspaceSkeleton } from "./Workspace";
+import { LOADING_STEPS, Workspace, WorkspaceSkeleton } from "./Workspace";
 
 function readAsDataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -21,15 +22,18 @@ export function StudyStudio() {
   const history = useHistory();
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState<string>(LOADING_STEPS[0]);
   const [error, setError] = useState<string | null>(null);
 
   const active = history.find((k) => k.id === activeId) ?? null;
 
   async function generate() {
-    if (files.length === 0 || loading) return;
-    setLoading(true);
+    if (files.length === 0 || isLoading) return;
+    setIsLoading(true);
+    setLoadingMessage(LOADING_STEPS[0]);
     setError(null);
+    let advance: ReturnType<typeof setTimeout> | undefined;
     try {
       const payload: UploadPayloadFile[] = await Promise.all(
         files.map(async ({ file }) => ({
@@ -38,6 +42,10 @@ export function StudyStudio() {
           data: await readAsDataUrl(file),
         })),
       );
+      // The model call is one request with no progress events, so move to the
+      // final step after a short wait rather than faking a percentage.
+      setLoadingMessage(LOADING_STEPS[1]);
+      advance = setTimeout(() => setLoadingMessage(LOADING_STEPS[2]), 5000);
       const res = await fetch("/api/generate-study-kit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -62,7 +70,8 @@ export function StudyStudio() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
-      setLoading(false);
+      clearTimeout(advance);
+      setIsLoading(false);
     }
   }
 
@@ -82,8 +91,16 @@ export function StudyStudio() {
             files={files}
             onFilesChange={setFiles}
             onGenerate={generate}
-            loading={loading}
+            loading={isLoading}
+            loadingMessage={loadingMessage}
             error={error}
+          />
+          <ImportButton
+            disabled={isLoading}
+            onImported={(id) => {
+              setActiveId(id);
+              setError(null);
+            }}
           />
           {history.length > 0 && (
             <div className="mt-4 hidden rounded-2xl border border-line bg-surface p-4 lg:block">
@@ -114,8 +131,8 @@ export function StudyStudio() {
         </aside>
 
         <div className="min-w-0">
-          {loading ? (
-            <WorkspaceSkeleton />
+          {isLoading ? (
+            <WorkspaceSkeleton message={loadingMessage} />
           ) : active ? (
             <Workspace key={active.id} saved={active} />
           ) : (

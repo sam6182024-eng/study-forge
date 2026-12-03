@@ -20,6 +20,7 @@ type Props = {
   onFilesChange: (files: PendingFile[]) => void;
   onGenerate: () => void;
   loading: boolean;
+  loadingMessage?: string;
   error: string | null;
 };
 
@@ -31,7 +32,14 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export function UploadZone({ files, onFilesChange, onGenerate, loading, error }: Props) {
+export function UploadZone({
+  files,
+  onFilesChange,
+  onGenerate,
+  loading,
+  loadingMessage,
+  error,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -206,7 +214,7 @@ export function UploadZone({ files, onFilesChange, onGenerate, loading, error }:
       >
         {loading ? (
           <>
-            <LoaderCircle className="size-4 animate-spin" /> Forging your study kit…
+            <LoaderCircle className="size-4 animate-spin" /> {loadingMessage ?? "Forging your study kit..."}
           </>
         ) : (
           <>
