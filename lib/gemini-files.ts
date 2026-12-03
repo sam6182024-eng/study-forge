@@ -7,6 +7,8 @@
  * never pass through, or sit in the memory of, this server.
  */
 
+import { looksLikeApiKey, parseRetryAfterSeconds, USER_KEY_HEADER } from "./retry";
+
 const BASE = "https://generativelanguage.googleapis.com";
 
 /** Google file resource names look like "files/abc123". */
@@ -18,13 +20,39 @@ export class MissingApiKeyError extends Error {
   }
 }
 
+export class InvalidUserKeyError extends Error {
+  constructor() {
+    super("That doesn't look like a Gemini API key.");
+  }
+}
+
 export class GeminiFilesError extends Error {
+  readonly status: number;
+  /** Seconds Google asked us to wait (429s), if it said. */
+  readonly retryAfterSeconds: number | null;
+  /** Google said the API key itself is invalid (not some other 4xx). */
+  readonly keyInvalid: boolean;
   constructor(
     message: string,
-    readonly status: number,
+    status: number,
+    retryAfterSeconds: number | null = null,
+    keyInvalid = false,
   ) {
     super(message);
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.keyInvalid = keyInvalid;
   }
+}
+
+/** True only when Google's error names the API key as invalid. */
+export function isInvalidKeyError(text: string) {
+  return /API_KEY_INVALID|API key not valid|API key expired/i.test(text);
+}
+
+/** Temporary upstream failures worth waiting out: rate limits and 5xx. */
+export function isTemporaryStatus(status: number) {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
 export type GeminiFile = {
@@ -35,19 +63,34 @@ export type GeminiFile = {
   state: "STATE_UNSPECIFIED" | "PROCESSING" | "ACTIVE" | "FAILED";
 };
 
-function apiKey() {
+/**
+ * The key for this request: the user's own key if the browser sent one
+ * (the fallback after repeated rate limits), otherwise the server's key.
+ * Never log the returned value.
+ */
+export function resolveApiKey(request: Request): { key: string; isUserKey: boolean } {
+  const userKey = request.headers.get(USER_KEY_HEADER)?.trim();
+  if (userKey) {
+    if (!looksLikeApiKey(userKey)) throw new InvalidUserKeyError();
+    return { key: userKey, isUserKey: true };
+  }
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (!key) throw new MissingApiKeyError();
-  return key;
+  return { key, isUserKey: false };
 }
 
 async function failure(res: Response, action: string) {
+  const text = await res.text().catch(() => "");
   let detail = "";
   try {
-    const body = (await res.json()) as { error?: { message?: string } };
-    detail = body.error?.message ?? "";
+    detail = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? "";
   } catch {}
-  return new GeminiFilesError(`${action} failed (${res.status})${detail ? `: ${detail}` : ""}`, res.status);
+  return new GeminiFilesError(
+    `${action} failed (${res.status})${detail ? `: ${detail}` : ""}`,
+    res.status,
+    res.status === 429 ? parseRetryAfterSeconds(res.headers, text) : null,
+    isInvalidKeyError(text),
+  );
 }
 
 /**
@@ -55,16 +98,14 @@ async function failure(res: Response, action: string) {
  * rejects an upload of any other size. `origin` must be the browser's origin,
  * or Google omits the CORS headers the browser needs to read the response.
  */
-export async function startUploadSession(opts: {
-  size: number;
-  mimeType: string;
-  displayName: string;
-  origin: string;
-}) {
+export async function startUploadSession(
+  key: string,
+  opts: { size: number; mimeType: string; displayName: string; origin: string },
+) {
   const res = await fetch(`${BASE}/upload/v1beta/files`, {
     method: "POST",
     headers: {
-      "x-goog-api-key": apiKey(),
+      "x-goog-api-key": key,
       "X-Goog-Upload-Protocol": "resumable",
       "X-Goog-Upload-Command": "start",
       "X-Goog-Upload-Header-Content-Length": String(opts.size),
@@ -80,10 +121,10 @@ export async function startUploadSession(opts: {
   return uploadUrl;
 }
 
-/** Looks a file up in this project. Throws a 404 GeminiFilesError if it isn't ours. */
-export async function getFile(name: string): Promise<GeminiFile> {
+/** Looks a file up in the key's project. Throws a 404/403 GeminiFilesError if it isn't there. */
+export async function getFile(key: string, name: string): Promise<GeminiFile> {
   const res = await fetch(`${BASE}/v1beta/${name}`, {
-    headers: { "x-goog-api-key": apiKey() },
+    headers: { "x-goog-api-key": key },
     cache: "no-store",
   });
   if (!res.ok) throw await failure(res, `Looking up ${name}`);
@@ -91,15 +132,15 @@ export async function getFile(name: string): Promise<GeminiFile> {
 }
 
 /** Waits until Google has finished processing the file. */
-export async function waitUntilActive(name: string, timeoutMs = 60_000) {
+export async function waitUntilActive(key: string, name: string, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
-  let file = await getFile(name);
+  let file = await getFile(key, name);
   while (file.state === "PROCESSING") {
     if (Date.now() > deadline) {
       throw new GeminiFilesError("Google is still processing the file; try again shortly", 504);
     }
     await new Promise((r) => setTimeout(r, 1500));
-    file = await getFile(name);
+    file = await getFile(key, name);
   }
   if (file.state === "FAILED") {
     throw new GeminiFilesError("Google could not process this file", 422);
@@ -108,11 +149,11 @@ export async function waitUntilActive(name: string, timeoutMs = 60_000) {
 }
 
 /** Best-effort delete; Google also expires uploaded files after 48 hours. */
-export async function deleteFile(name: string) {
+export async function deleteFile(key: string, name: string) {
   try {
     await fetch(`${BASE}/v1beta/${name}`, {
       method: "DELETE",
-      headers: { "x-goog-api-key": apiKey() },
+      headers: { "x-goog-api-key": key },
     });
   } catch {}
 }

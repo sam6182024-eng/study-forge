@@ -1,9 +1,10 @@
-import { google } from "@ai-sdk/google";
+import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
 import {
   APICallError,
   generateObject,
   LoadAPIKeyError,
   NoObjectGeneratedError,
+  RetryError,
   type FilePart,
 } from "ai";
 import { z } from "zod";
@@ -19,10 +20,15 @@ import {
   deleteFile,
   FILE_NAME_PATTERN,
   GeminiFilesError,
+  InvalidUserKeyError,
+  isInvalidKeyError,
+  isTemporaryStatus,
   MissingApiKeyError,
+  resolveApiKey,
   waitUntilActive,
   type GeminiFile,
 } from "@/lib/gemini-files";
+import { parseRetryAfterSeconds, type ApiErrorCode } from "@/lib/retry";
 
 // Large documents can take a while for the model to read.
 export const maxDuration = 300;
@@ -61,9 +67,24 @@ Rules:
 - Use short unique ids such as "f1", "f2" and "q1", "q2".
 - If the material is unreadable or empty, still return the best kit you can and say so in the overview.`;
 
-function jsonError(message: string, status: number) {
-  return Response.json({ error: message }, { status });
+
+type ErrorBody = { error: string; code: ApiErrorCode; retryAfterSeconds: number | null };
+
+function jsonError(
+  message: string,
+  status: number,
+  code: ApiErrorCode = "other",
+  retryAfterSeconds: number | null = null,
+) {
+  const body: ErrorBody = { error: message, code, retryAfterSeconds };
+  return Response.json(body, {
+    status,
+    headers: retryAfterSeconds ? { "Retry-After": String(retryAfterSeconds) } : undefined,
+  });
 }
+
+/** Rate limits, overload and other 5xx are temporary: the browser counts down and retries. */
+const isTemporary = isTemporaryStatus;
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -85,16 +106,27 @@ export async function POST(request: Request) {
 
   const refs = parsed.data.files;
   const fileNames = [...new Set(refs.map((f) => f.fileName))];
+  let key: string | null = null;
+  // On a temporary failure the files stay with Google so a retry can reuse them.
+  let keepFiles = false;
 
   try {
-    // Look every file up with our key: this proves it was uploaded to this
+    const resolved = resolveApiKey(request);
+    key = resolved.key;
+    const activeKey = key;
+
+    // Look every file up with the key: this proves it was uploaded to that
     // project, and gives us its real type and size rather than trusting the client.
     let uploaded: GeminiFile[];
     try {
-      uploaded = await Promise.all(refs.map((f) => waitUntilActive(f.fileName)));
+      uploaded = await Promise.all(refs.map((f) => waitUntilActive(activeKey, f.fileName)));
     } catch (error) {
       if (error instanceof GeminiFilesError && (error.status === 404 || error.status === 403)) {
-        return jsonError("An uploaded file has expired or wasn't found. Please upload it again.", 400);
+        return jsonError(
+          "An uploaded file has expired or wasn't found. Please upload it again.",
+          400,
+          "file_expired",
+        );
       }
       throw error;
     }
@@ -125,11 +157,15 @@ export async function POST(request: Request) {
       filename: refs[i].name,
     }));
 
+    const provider = resolved.isUserKey ? createGoogleGenerativeAI({ apiKey: key }) : google;
+
     const { object } = await generateObject({
-      model: google("gemini-3.5-flash-lite"),
+      model: provider("gemini-3.5-flash-lite"),
       schema: studyKitSchema,
       schemaName: "StudyKit",
       instructions: INSTRUCTIONS,
+      // No silent server-side retries: the browser shows a countdown and retries visibly.
+      maxRetries: 0,
       messages: [
         {
           role: "user",
@@ -161,14 +197,23 @@ export async function POST(request: Request) {
     }
 
     return Response.json({ kit });
-  } catch (error) {
-    console.error("[generate-study-kit]", error);
+  } catch (caught) {
+    // Unwrap in case the SDK ever retries internally and wraps the last failure.
+    const error = RetryError.isInstance(caught) ? caught.lastError : caught;
+    // Log message and status only; request details can include file references.
+    console.error(
+      "[generate-study-kit]",
+      APICallError.isInstance(error) ? `${error.statusCode} ${error.message}` : error instanceof Error ? error.message : error,
+    );
 
     if (LoadAPIKeyError.isInstance(error) || error instanceof MissingApiKeyError) {
       return jsonError(
         "Server is missing GOOGLE_GENERATIVE_AI_API_KEY. Add it to .env.local and restart.",
         500,
       );
+    }
+    if (error instanceof InvalidUserKeyError) {
+      return jsonError(error.message, 401, "invalid_key");
     }
     if (NoObjectGeneratedError.isInstance(error)) {
       return jsonError(
@@ -178,8 +223,20 @@ export async function POST(request: Request) {
     }
     if (APICallError.isInstance(error)) {
       const status = error.statusCode ?? 502;
-      if (status === 429) {
-        return jsonError("Rate limit reached on the AI provider. Wait a moment and retry.", 429);
+      if (isTemporary(status)) {
+        keepFiles = true;
+        return status === 429
+          ? jsonError(
+              "Rate limit reached on the AI provider.",
+              429,
+              "rate_limited",
+              parseRetryAfterSeconds(error.responseHeaders, error.responseBody),
+            )
+          : jsonError("The AI provider is having temporary trouble.", 503, "overloaded");
+      }
+      // Only when Google names the key: other 403s (model or project access) are not key problems.
+      if (isInvalidKeyError(`${error.message} ${error.responseBody ?? ""}`)) {
+        return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
       }
       if (status === 400 && /schema/i.test(error.message)) {
         // Our output schema was rejected, not the user's files: a server-side bug.
@@ -194,11 +251,23 @@ export async function POST(request: Request) {
       return jsonError(`AI provider error: ${error.message}`, 502);
     }
     if (error instanceof GeminiFilesError) {
-      return jsonError(error.message, error.status === 429 ? 429 : 502);
+      if (isTemporary(error.status)) {
+        keepFiles = true;
+        return error.status === 429
+          ? jsonError("Rate limit reached on the AI provider.", 429, "rate_limited", error.retryAfterSeconds)
+          : jsonError("The AI provider is having temporary trouble.", 503, "overloaded");
+      }
+      if (error.keyInvalid) {
+        return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
+      }
+      return jsonError(error.message, 502);
     }
     return jsonError("Something went wrong while generating your study kit.", 500);
   } finally {
     // The kit is saved in the browser, so Google's copies aren't needed any more.
-    await Promise.all(fileNames.map(deleteFile));
+    if (key && !keepFiles) {
+      const k = key;
+      await Promise.all(fileNames.map((name) => deleteFile(k, name)));
+    }
   }
 }
