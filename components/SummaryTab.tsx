@@ -50,7 +50,8 @@ function ProcessFlow({ flow }: { flow: string }) {
   );
 }
 
-export function SummaryTab({ summary }: { summary: Summary }) {
+/** `draft`: the summary is still being written, so the toolbar and footer are left out. */
+export function SummaryTab({ summary, draft = false }: { summary: Summary; draft?: boolean }) {
   const [hideTerms, setHideTerms] = useState(false);
   // Bumped each time Cloze mode turns on, so every term starts hidden again.
   const [round, setRound] = useState(0);
@@ -61,7 +62,7 @@ export function SummaryTab({ summary }: { summary: Summary }) {
   return (
     <ClozeContext value={{ hidden: hideTerms }}>
       <div key={round} className="summary-guide space-y-8 print:space-y-3">
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className={`flex flex-wrap items-center gap-2 print:hidden ${draft ? "hidden" : ""}`}>
           {summary.detailLevel && (
             <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
               {summary.detailLevel === "cram" ? "Cram (quick)" : "Standard (detailed)"}
@@ -212,7 +213,7 @@ export function SummaryTab({ summary }: { summary: Summary }) {
           </section>
         )}
 
-        <p className="text-xs text-muted print:hidden">
+        <p className={`text-xs text-muted print:hidden ${draft ? "hidden" : ""}`}>
           Built only from the uploaded material. Check anything surprising against the original notes.
         </p>
       </div>

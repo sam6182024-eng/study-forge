@@ -22,6 +22,8 @@ import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from "./Workspace";
+import { KitDraft } from "./KitDraft";
+import type { KitPreview } from "@/lib/kit-preview";
 
 /** Number of flashcards due today, shown next to a kit in the sidebar. */
 function DueBadge({ count }: { count: number }) {
@@ -99,6 +101,8 @@ export function StudyStudio() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState<string>(LOADING_STEPS[0]);
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+  /** The kit so far, while the server streams it. */
+  const [preview, setPreview] = useState<KitPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retryWait, setRetryWait] = useState<RetryWait | null>(null);
   const [now, setNow] = useState(0);
@@ -129,6 +133,7 @@ export function StudyStudio() {
     setRetryWait(null);
     setFallback(null);
     setError(null);
+    setPreview(null);
     setIsLoading(true);
     const userKey = getUserKey();
     // Uploads made with a different key live in another Google project.
@@ -146,19 +151,19 @@ export function StudyStudio() {
       if (mode === "text") {
         names = ["Pasted notes"];
         generating();
-        result = await generateKitFromText(text.trim(), names, detail, userKey);
+        result = await generateKitFromText(text.trim(), names, detail, userKey, setPreview);
       } else if (kept.current) {
         // A retry reuses the files the server kept with Google.
         names = kept.current.names;
         generating();
-        result = await generateKit(kept.current.refs, detail, userKey);
+        result = await generateKit(kept.current.refs, detail, userKey, setPreview);
       } else {
         setLoadingMessage(LOADING_STEPS[0]);
         const prepared = await prepareFiles(files);
         names = prepared.names;
         if (prepared.kind === "text") {
           generating();
-          result = await generateKitFromText(prepared.text, names, detail, userKey);
+          result = await generateKitFromText(prepared.text, names, detail, userKey, setPreview);
         } else {
           // Files go straight from the browser to Google; only references reach our API.
           const refs = await uploadFiles(
@@ -169,7 +174,7 @@ export function StudyStudio() {
           kept.current = { refs, userKey, names };
           setUploadProgress(null);
           generating();
-          result = await generateKit(refs, detail, userKey);
+          result = await generateKit(refs, detail, userKey, setPreview);
         }
       }
 
@@ -220,6 +225,7 @@ export function StudyStudio() {
     } finally {
       clearTimeout(advance);
       setUploadProgress(null);
+      setPreview(null);
       setIsLoading(false);
     }
   }
@@ -334,7 +340,9 @@ export function StudyStudio() {
             onDetailChange={setDetail}
             onGenerate={generate}
             loading={busy}
-            loadingMessage={retryWait ? `Retrying in ${secondsLeft}s...` : loadingMessage}
+            loadingMessage={
+              retryWait ? `Retrying in ${secondsLeft}s...` : preview ? "Writing your study kit..." : loadingMessage
+            }
             error={error}
           />
           {hasUserKey && (
@@ -388,6 +396,7 @@ export function StudyStudio() {
           {retryWait ? (
             <RateLimitCountdown
               secondsLeft={secondsLeft}
+              keptLabel={mode === "text" ? "your notes are saved here" : "your files are already uploaded"}
               totalSeconds={retryWait.totalSeconds}
               attempt={retryWait.attempt}
               onRetryNow={() => void attempt()}
@@ -417,7 +426,13 @@ export function StudyStudio() {
                 void attempt();
               }}
               onCancel={() => cancel()}
+              onTrySample={() => {
+                cancel(true);
+                trySample();
+              }}
             />
+          ) : isLoading && preview ? (
+            <KitDraft preview={preview} />
           ) : isLoading ? (
             <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
           ) : active ? (

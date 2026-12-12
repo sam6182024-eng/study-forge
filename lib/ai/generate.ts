@@ -1,14 +1,17 @@
 /**
- * Server-only kit generation with a chain of free-tier providers.
+ * Server-only kit generation with a chain of free-tier providers, streamed so
+ * the browser can show the summary while the rest is still being written.
  *
  * Text kits try, in order, whichever of these have a key configured:
  *   1. Groq free tier (llama-3.3-70b-versatile, JSON mode)
  *   2. Mistral free "Experiment" plan (mistral-small-latest, JSON mode)
- *   3. OpenRouter free model (":free" suffix, no credits needed)
+ *   3. OpenRouter free models, in the order OPENROUTER_MODEL lists them
  *   4. Gemini free tier, then a second Gemini model (their capacity is separate)
- * A rate limit, oversized request, outage or unusable answer moves on to the
- * next one. A malformed JSON answer is retried once on the same provider
- * first. Files (images and scanned PDFs) need a model that can see them, so
+ * A rate limit, oversized request, outage, stall or unusable answer moves on
+ * to the next one. A malformed JSON answer is retried once on the same
+ * provider first. Free providers that fail are skipped for a while (see
+ * cooldown.ts); the Gemini models never are, so there is always something to
+ * try. Files (images and scanned PDFs) need a model that can see them, so
  * they go to the two Gemini models only.
  */
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -16,24 +19,33 @@ import { createGroq, type GroqLanguageModelChatOptions } from "@ai-sdk/groq";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import {
   APICallError,
-  generateText,
   NoObjectGeneratedError,
   NoOutputGeneratedError,
   Output,
   RetryError,
+  streamText,
   type LanguageModel,
   type ModelMessage,
 } from "ai";
 import { normaliseKit, studyKitSchema, type DetailLevel, type StudyKit } from "@/lib/schema";
 import { jsonModeInstructions } from "./prompt";
+import { coolDown, coolingDown, cooldownSeconds } from "./cooldown";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 /** Tried when the main model is rate limited or overloaded. */
 const GEMINI_BACKUP_MODEL = process.env.GEMINI_BACKUP_MODEL || "gemini-3.1-flash-lite";
-/** Free text providers get this long before the chain moves on. */
+/** Free OpenRouter models with JSON mode, tried in order. Free models come and go. */
+const OPENROUTER_MODELS = (process.env.OPENROUTER_MODEL || "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free")
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+/** Text providers get this long in total before the chain moves on. */
 const TEXT_TIMEOUT_MS = 100_000;
+/** A free model that hasn't started answering by now is overloaded or "thinking": move on. */
+const FREE_FIRST_OUTPUT_MS = 25_000;
+const GEMINI_FIRST_OUTPUT_MS = 45_000;
 
-type ProviderOptions = Parameters<typeof generateText>[0]["providerOptions"];
+type ProviderOptions = Parameters<typeof streamText>[0]["providerOptions"];
 
 export type KitProvider = {
   name: "groq" | "mistral" | "openrouter" | "gemini";
@@ -41,17 +53,46 @@ export type KitProvider = {
   /** Plain JSON mode: the schema goes in the prompt and zod validates the answer. */
   jsonMode: boolean;
   providerOptions?: ProviderOptions;
+  /** Total time allowed for one attempt. */
   timeoutMs?: number;
+  /** Time allowed before the first piece of the answer arrives. */
+  firstOutputMs?: number;
+  /** Free providers are skipped for a while after they fail. */
+  coolsDown?: boolean;
 };
 
-/** The main Gemini model, then the backup. */
-export function geminiProviders(apiKey: string, timeoutMs?: number): KitProvider[] {
+/** No output in time: the provider is overloaded or too slow to be useful. */
+export class StallError extends Error {
+  override name = "StallError";
+}
+
+/** The browser went away, so there's no one to generate for. */
+export class ClientGoneError extends Error {
+  override name = "ClientGoneError";
+  constructor() {
+    super("The browser closed the connection.");
+  }
+}
+
+/** Every provider is skipped because it failed recently. */
+export class ProvidersBusyError extends Error {
+  override name = "ProvidersBusyError";
+  constructor() {
+    super("Every free AI provider is busy right now.");
+  }
+}
+
+/** The main Gemini model, then the backup. Text kits pass timeouts; file kits don't (big PDFs take a while). */
+export function geminiProviders(
+  apiKey: string,
+  limits: { timeoutMs?: number; firstOutputMs?: number } = {},
+): KitProvider[] {
   const google = createGoogleGenerativeAI({ apiKey });
   return [...new Set([GEMINI_MODEL, GEMINI_BACKUP_MODEL])].map((id) => ({
     name: "gemini",
     model: google(id),
     jsonMode: false,
-    timeoutMs,
+    ...limits,
   }));
 }
 
@@ -60,18 +101,19 @@ export function geminiProviders(apiKey: string, timeoutMs?: number): KitProvider
  * (offered after repeated rate limits) only that key is used.
  */
 export function textProviders(userGeminiKey: string | null): KitProvider[] {
-  if (userGeminiKey) return geminiProviders(userGeminiKey, TEXT_TIMEOUT_MS);
+  const geminiLimits = { timeoutMs: TEXT_TIMEOUT_MS, firstOutputMs: GEMINI_FIRST_OUTPUT_MS };
+  if (userGeminiKey) return geminiProviders(userGeminiKey, geminiLimits);
   const providers: KitProvider[] = [];
+  const free = { jsonMode: true, timeoutMs: TEXT_TIMEOUT_MS, firstOutputMs: FREE_FIRST_OUTPUT_MS, coolsDown: true };
 
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
     providers.push({
+      ...free,
       name: "groq",
       model: createGroq({ apiKey: groqKey })(process.env.GROQ_MODEL || "llama-3.3-70b-versatile"),
-      jsonMode: true,
       // Llama 3.3 has no schema-constrained decoding on Groq: use JSON mode.
       providerOptions: { groq: { structuredOutputs: false } satisfies GroqLanguageModelChatOptions },
-      timeoutMs: TEXT_TIMEOUT_MS,
     });
   }
 
@@ -85,10 +127,9 @@ export function textProviders(userGeminiKey: string | null): KitProvider[] {
       apiKey: mistralKey,
     });
     providers.push({
+      ...free,
       name: "mistral",
       model: mistral.chatModel(process.env.MISTRAL_MODEL || "mistral-small-latest"),
-      jsonMode: true,
-      timeoutMs: TEXT_TIMEOUT_MS,
     });
   }
 
@@ -100,18 +141,13 @@ export function textProviders(userGeminiKey: string | null): KitProvider[] {
       apiKey: openRouterKey,
       headers: { "X-Title": "StudyForge" },
     });
-    providers.push({
-      name: "openrouter",
-      model: openrouter.chatModel(
-        process.env.OPENROUTER_MODEL || "google/gemma-4-31b-it:free",
-      ),
-      jsonMode: true,
-      timeoutMs: TEXT_TIMEOUT_MS,
-    });
+    for (const id of OPENROUTER_MODELS) {
+      providers.push({ ...free, name: "openrouter", model: openrouter.chatModel(id) });
+    }
   }
 
   const geminiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (geminiKey) providers.push(...geminiProviders(geminiKey, TEXT_TIMEOUT_MS));
+  if (geminiKey) providers.push(...geminiProviders(geminiKey, geminiLimits));
 
   return providers;
 }
@@ -119,6 +155,8 @@ export function textProviders(userGeminiKey: string | null): KitProvider[] {
 function modelId(provider: KitProvider) {
   return typeof provider.model === "string" ? provider.model : provider.model.modelId;
 }
+
+const providerKey = (provider: KitProvider) => `${provider.name}:${modelId(provider)}`;
 
 /** The answer wasn't valid JSON or didn't match the schema: worth one retry. */
 function isFormatError(error: unknown) {
@@ -143,41 +181,119 @@ export class UnusableKitError extends Error {
   }
 }
 
+type KitRequest = { instructions: string; messages: ModelMessage[]; detailLevel: DetailLevel };
+
+export type GenerateHooks = {
+  /** Each partial answer as it streams in (the model's raw partial JSON). */
+  onPartial?: (partial: unknown) => void;
+  /** The partial answer so far was thrown away; the next attempt starts over. */
+  onReset?: () => void;
+  /** Aborts when the browser goes away. */
+  signal?: AbortSignal;
+};
+
+/** One streamed attempt on one provider. Throws on any failure. */
+async function streamKit(
+  provider: KitProvider,
+  request: KitRequest,
+  onPartial: (partial: unknown) => void,
+  signal?: AbortSignal,
+): Promise<StudyKit> {
+  const controller = new AbortController();
+  const stop = (reason: Error) => {
+    if (!controller.signal.aborted) controller.abort(reason);
+  };
+  const total = provider.timeoutMs
+    ? setTimeout(() => stop(new StallError(`No complete answer within ${provider.timeoutMs! / 1000}s.`)), provider.timeoutMs)
+    : undefined;
+  let firstOutput = provider.firstOutputMs
+    ? setTimeout(() => stop(new StallError(`No output within ${provider.firstOutputMs! / 1000}s.`)), provider.firstOutputMs)
+    : undefined;
+  const onClientGone = () => stop(new ClientGoneError());
+  if (signal?.aborted) onClientGone();
+  signal?.addEventListener("abort", onClientGone, { once: true });
+
+  try {
+    // Provider errors end the stream and land here instead of being thrown.
+    let streamError: unknown = null;
+    const result = streamText({
+      model: provider.model,
+      output: Output.object({ schema: studyKitSchema, name: "StudyKit" }),
+      instructions: provider.jsonMode
+        ? `${request.instructions}\n\n${jsonModeInstructions()}`
+        : request.instructions,
+      messages: request.messages,
+      providerOptions: provider.providerOptions,
+      // No silent SDK retries: the chain (and the browser countdown) handle them.
+      maxRetries: 0,
+      abortSignal: controller.signal,
+      onError: ({ error }) => {
+        streamError ??= error;
+      },
+    });
+    try {
+      for await (const partial of result.partialOutputStream) {
+        clearTimeout(firstOutput);
+        firstOutput = undefined;
+        onPartial(partial);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    }
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (streamError) throw streamError;
+
+    // Count limits and answer-index checks happen here because the schema
+    // can't carry them; this also gives items unique ids.
+    const kit = normaliseKit(await result.output, request.detailLevel);
+    if (kit.quiz.length < MIN_QUIZ || kit.flashcards.length < MIN_FLASHCARDS) {
+      throw new UnusableKitError();
+    }
+    return kit;
+  } finally {
+    clearTimeout(total);
+    clearTimeout(firstOutput);
+    signal?.removeEventListener("abort", onClientGone);
+  }
+}
+
 /**
- * Runs the providers in order until one returns a usable kit. Throws the last
- * provider's error if none does.
+ * Runs the providers in order until one returns a usable kit, streaming its
+ * partial answer to `hooks.onPartial`. Throws the last provider's error if
+ * none does.
  */
 export async function generateKitWith(
   providers: KitProvider[],
-  request: { instructions: string; messages: ModelMessage[]; detailLevel: DetailLevel },
+  request: KitRequest,
+  hooks: GenerateHooks = {},
 ): Promise<{ kit: StudyKit; provider: KitProvider["name"]; model: string }> {
-  let lastError: unknown = new Error("No AI provider is configured.");
+  const noProvider = new Error("No AI provider is configured.");
+  let lastError: unknown = noProvider;
+  const cooling = await coolingDown(providers.filter((p) => p.coolsDown).map(providerKey));
 
   for (const provider of providers) {
+    if (cooling.has(providerKey(provider))) {
+      if (lastError === noProvider) lastError = new ProvidersBusyError();
+      continue;
+    }
     for (let attempt = 1; attempt <= 2; attempt++) {
+      let streamed = false;
       try {
-        const result = await generateText({
-          model: provider.model,
-          output: Output.object({ schema: studyKitSchema, name: "StudyKit" }),
-          instructions: provider.jsonMode
-            ? `${request.instructions}\n\n${jsonModeInstructions()}`
-            : request.instructions,
-          messages: request.messages,
-          providerOptions: provider.providerOptions,
-          // No silent SDK retries: the chain (and the browser countdown) handle them.
-          maxRetries: 0,
-          abortSignal: provider.timeoutMs ? AbortSignal.timeout(provider.timeoutMs) : undefined,
-        });
-        // Count limits and answer-index checks happen here because the
-        // schema can't carry them; this also gives items unique ids.
-        const kit = normaliseKit(result.output, request.detailLevel);
-        if (kit.quiz.length < MIN_QUIZ || kit.flashcards.length < MIN_FLASHCARDS) {
-          throw new UnusableKitError();
-        }
+        const kit = await streamKit(
+          provider,
+          request,
+          (partial) => {
+            streamed = true;
+            hooks.onPartial?.(partial);
+          },
+          hooks.signal,
+        );
         return { kit, provider: provider.name, model: modelId(provider) };
       } catch (caught) {
         const error = RetryError.isInstance(caught) ? caught.lastError : caught;
+        if (error instanceof ClientGoneError) throw error;
         lastError = error;
+        if (streamed) hooks.onReset?.();
         // Message and status only; request details can include the notes.
         console.warn(
           `[generate] ${provider.name} (${modelId(provider)}) attempt ${attempt} failed:`,
@@ -188,6 +304,8 @@ export async function generateKitWith(
               : error,
         );
         if (attempt === 1 && isFormatError(error)) continue;
+        const skipFor = provider.coolsDown ? cooldownSeconds(error) : null;
+        if (skipFor) await coolDown(providerKey(provider), skipFor);
         break;
       }
     }

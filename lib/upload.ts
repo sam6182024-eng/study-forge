@@ -1,6 +1,7 @@
 import type { DetailLevel, StudyKit, UploadedFileRef } from "./schema";
 import { parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "./retry";
 import { FAKE_429_HEADER, takeFake429 } from "./dev-fake-429";
+import { KIT_STREAM_TYPE, type KitPreview, type KitStreamEvent } from "./kit-preview";
 
 /** An error from our API routes (or Google's upload endpoint) with retry hints. */
 export class ApiError extends Error {
@@ -148,7 +149,50 @@ export async function discardUploads(
 
 export type GeneratedKit = { kit: StudyKit; cached: boolean };
 
-async function postGenerate(payload: object, userKey: string | null): Promise<GeneratedKit> {
+/** Receives the kit as it's written; null means start over (the server switched provider). */
+export type PreviewHandler = (preview: KitPreview | null) => void;
+
+/** The connection dropped mid-kit. Temporary: a retry is cheap (a finished kit is cached). */
+const connectionLost = () =>
+  new ApiError("The connection dropped before your kit was finished.", 0, "overloaded", 5);
+
+/** Reads the streamed response: previews, then the kit or an error. */
+async function readKitStream(body: ReadableStream<Uint8Array>, onPreview?: PreviewHandler): Promise<GeneratedKit> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = done ? "" : (lines.pop() ?? "");
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line) as KitStreamEvent;
+        if (event.type === "preview") onPreview?.(event.preview);
+        else if (event.type === "reset") onPreview?.(null);
+        else if (event.type === "kit") return { kit: event.kit as StudyKit, cached: event.cached === true };
+        else if (event.type === "error") {
+          throw new ApiError(
+            event.error,
+            event.status,
+            (event.code as ApiErrorCode | undefined) ?? "other",
+            event.retryAfterSeconds ?? null,
+          );
+        }
+      }
+      if (done) throw connectionLost();
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw connectionLost(); // network error, or a line cut off mid-way
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+async function postGenerate(payload: object, userKey: string | null, onPreview?: PreviewHandler): Promise<GeneratedKit> {
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   const fakeWait = takeFake429();
   const res = await fetch("/api/generate-study-kit", {
@@ -160,6 +204,10 @@ async function postGenerate(payload: object, userKey: string | null): Promise<Ge
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw await errorFrom(res);
+  if (res.body && res.headers.get("content-type")?.includes(KIT_STREAM_TYPE)) {
+    return readKitStream(res.body, onPreview);
+  }
+  // Cache hits, and kits that finished before streaming started, come back whole.
   const json = (await res.json().catch(() => null)) as { kit?: StudyKit; cached?: boolean } | null;
   if (!json?.kit) throw new ApiError("The server returned an empty response.", 502, "other", null);
   return { kit: json.kit, cached: json.cached === true };
@@ -170,8 +218,9 @@ export function generateKit(
   refs: UploadedFileRef[],
   detailLevel: DetailLevel,
   userKey: string | null = null,
+  onPreview?: PreviewHandler,
 ) {
-  return postGenerate({ source: "files", files: refs, detailLevel }, userKey);
+  return postGenerate({ source: "files", files: refs, detailLevel }, userKey, onPreview);
 }
 
 /** Asks the server to build a study kit from pasted or extracted text. */
@@ -180,6 +229,7 @@ export function generateKitFromText(
   sourceNames: string[],
   detailLevel: DetailLevel,
   userKey: string | null = null,
+  onPreview?: PreviewHandler,
 ) {
-  return postGenerate({ source: "text", text, sourceNames, detailLevel }, userKey);
+  return postGenerate({ source: "text", text, sourceNames, detailLevel }, userKey, onPreview);
 }

@@ -19,14 +19,17 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 ## AI providers and environment variables
 
 Text kits (pasted notes and PDFs with a text layer) go through a free-tier fallback chain, skipping any
-provider without a key: **Groq** → **Mistral** → **OpenRouter (`:free` model)** → **Gemini** → a backup Gemini model.
+provider without a key: **Groq** → **Mistral** → **OpenRouter (`:free` models)** → **Gemini** → a backup Gemini model.
+A free provider that fails (rate limited, removed, or no output within 25s) is skipped for a while, so later
+kits don't wait on it. Kits stream to the browser: the summary appears while flashcards and questions are
+still being written.
 Images and scanned PDFs need a model that can see them, so they go to the Gemini models only.
 
 | Variable | Purpose |
 | --- | --- |
 | `GROQ_API_KEY` | Groq free tier (console.groq.com). Optional. `GROQ_MODEL` overrides `llama-3.3-70b-versatile`. |
 | `MISTRAL_API_KEY` | Mistral free "Experiment" plan (console.mistral.ai). Optional. `MISTRAL_MODEL` overrides `mistral-small-latest`. |
-| `OPENROUTER_API_KEY` | OpenRouter, free models only. Optional. `OPENROUTER_MODEL` overrides `google/gemma-4-31b-it:free`. Free models come and go: check openrouter.ai/models for current `:free` ids. |
+| `OPENROUTER_API_KEY` | OpenRouter, free models only. Optional. `OPENROUTER_MODEL` is a comma-separated list tried in order (default `google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free`). Free models come and go: check openrouter.ai/models for current `:free` ids. |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini free tier. Needed for images and scanned PDFs. `GEMINI_MODEL` / `GEMINI_BACKUP_MODEL` override the models. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis: per-visitor rate limits and the kit cache. Without them both live in process memory. |
 | `RATE_LIMIT_KITS_PER_HOUR` | Kits per visitor per hour (default 6). Cache hits don't count. |

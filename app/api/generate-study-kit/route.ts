@@ -14,6 +14,7 @@ import {
   MAX_FILES,
   MAX_TEXT_CHARS,
   MAX_TOTAL_BYTES,
+  type DetailLevel,
   type StudyKit,
 } from "@/lib/schema";
 import {
@@ -34,14 +35,19 @@ import { describeWait, kitCount, takeKit, visitorId } from "@/lib/visitor-limit"
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
 import { instructionsFor, textPrompt } from "@/lib/ai/prompt";
 import {
+  ClientGoneError,
   generateKitWith,
   geminiProviders,
+  ProvidersBusyError,
+  StallError,
   textProviders,
   UnusableKitError,
+  type GenerateHooks,
 } from "@/lib/ai/generate";
+import { KIT_STREAM_TYPE, previewFromPartial, type KitStreamEvent } from "@/lib/kit-preview";
 
 // Large documents can take a while for the model to read, and the text chain
-// may try up to three providers.
+// may try several providers. Kits stream to the browser as they're written.
 export const maxDuration = 300;
 
 const detailLevel = z.enum(DETAIL_LEVELS).default("standard");
@@ -165,17 +171,18 @@ export async function POST(request: Request) {
 
 async function generateFromText(request: Request, input: z.infer<typeof textRequest>) {
   let refund: (() => Promise<void>) | undefined;
-  let succeeded = false;
+  let hash: string;
+  let providers: ReturnType<typeof textProviders>;
   try {
     const userKey = userKeyFrom(request);
 
     // Same notes at the same detail level: answer from the cache at zero cost
     // (and without counting against the hourly allowance).
-    const hash = textCacheKey(input.text, input.detailLevel);
+    hash = textCacheKey(input.text, input.detailLevel);
     const cached = await getCachedKit(hash);
     if (cached) return kitResponse(cached, true);
 
-    const providers = textProviders(userKey);
+    providers = textProviders(userKey);
     if (providers.length === 0) throw new MissingApiKeyError();
 
     if (!userKey) {
@@ -183,23 +190,33 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
       if (result.denied) return result.denied;
       refund = result.refund;
     }
-
-    const { kit, provider, model } = await generateKitWith(providers, {
-      instructions: instructionsFor(input.detailLevel),
-      messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames) }],
-      detailLevel: input.detailLevel,
-    });
-    console.info(`[generate-study-kit] text kit from ${provider} (${model})`);
-
-    succeeded = true;
-    await setCachedKit(hash, kit);
-    return kitResponse(kit, false);
   } catch (error) {
+    await refund?.();
     return errorResponse(error);
-  } finally {
-    // Only kits actually delivered count against the visitor's allowance.
-    if (!succeeded) await refund?.();
   }
+
+  return streamedKit(
+    request,
+    input.detailLevel,
+    async (hooks) => {
+      const { kit, provider, model } = await generateKitWith(
+        providers,
+        {
+          instructions: instructionsFor(input.detailLevel),
+          messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames) }],
+          detailLevel: input.detailLevel,
+        },
+        hooks,
+      );
+      console.info(`[generate-study-kit] text kit from ${provider} (${model})`);
+      return kit;
+    },
+    async (outcome) => {
+      // Only kits actually delivered count against the visitor's allowance.
+      if (outcome.ok) await setCachedKit(hash, outcome.kit);
+      else await refund?.();
+    },
+  );
 }
 
 /* ---------------- files: images and scanned PDFs, read by Gemini ---------------- */
@@ -208,27 +225,40 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
   const refs = input.files;
   const fileNames = [...new Set(refs.map((f) => f.fileName))];
   let key: string | null = null;
-  // On a temporary failure the files stay with Google so a retry can reuse them.
-  let keepFiles = false;
   let refund: (() => Promise<void>) | undefined;
-  let succeeded = false;
+  /**
+   * The kit is saved in the browser, so Google's copies aren't needed any
+   * more. After a temporary failure they stay so a retry can reuse them.
+   */
+  const removeFiles = async (error?: unknown) => {
+    if (!key || (error !== undefined && isTemporaryFailure(error))) return;
+    const k = key;
+    await Promise.all(fileNames.map((name) => deleteFile(k, name)));
+  };
+  /** A response before generation starts: the files aren't needed any more. */
+  const early = async (response: Response) => {
+    await removeFiles();
+    return response;
+  };
+  let activeKey: string;
+  let hash: string | null;
+  let messages: ModelMessage[];
 
   try {
     const resolved = resolveApiKey(request);
     key = resolved.key;
-    const activeKey = key;
+    activeKey = resolved.key;
+    const lookupKey = resolved.key;
 
     // Look every file up with the key: this proves it was uploaded to that
     // project, and gives us its real type, size and hash rather than trusting the client.
     let uploaded: GeminiFile[];
     try {
-      uploaded = await Promise.all(refs.map((f) => waitUntilActive(activeKey, f.fileName)));
+      uploaded = await Promise.all(refs.map((f) => waitUntilActive(lookupKey, f.fileName)));
     } catch (error) {
       if (error instanceof GeminiFilesError && (error.status === 404 || error.status === 403)) {
-        return jsonError(
-          "An uploaded file has expired or wasn't found. Please upload it again.",
-          400,
-          "file_expired",
+        return early(
+          jsonError("An uploaded file has expired or wasn't found. Please upload it again.", 400, "file_expired"),
         );
       }
       throw error;
@@ -239,30 +269,27 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
       const size = Number(file.sizeBytes ?? 0);
       total += size;
       if (!(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.mimeType)) {
-        return jsonError("Only PDF, PNG, JPG/JPEG and WEBP files are supported.", 400);
+        return early(jsonError("Only PDF, PNG, JPG/JPEG and WEBP files are supported.", 400));
       }
       if (size > MAX_FILE_BYTES) {
-        return jsonError(`Files must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
+        return early(jsonError(`Files must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413));
       }
     }
     if (total > MAX_TOTAL_BYTES) {
-      return jsonError(
-        `Files are too large together (max ${MAX_TOTAL_BYTES / 1024 / 1024} MB).`,
-        413,
-      );
+      return early(jsonError(`Files are too large together (max ${MAX_TOTAL_BYTES / 1024 / 1024} MB).`, 413));
     }
 
-    const hash = filesCacheKey(
+    hash = filesCacheKey(
       uploaded.map((f) => f.sha256Hash),
       input.detailLevel,
     );
     const cached = hash ? await getCachedKit(hash) : null;
-    if (cached) return kitResponse(cached, true);
+    if (cached) return early(kitResponse(cached, true));
 
     // Per-visitor allowance on the shared key (own keys spend their own quota).
     if (!resolved.isUserKey) {
       const result = await charge(request);
-      if (result.denied) return result.denied;
+      if (result.denied) return early(result.denied);
       refund = result.refund;
     }
 
@@ -273,7 +300,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
       mediaType: file.mimeType,
       filename: refs[i].name,
     }));
-    const messages: ModelMessage[] = [
+    messages = [
       {
         role: "user",
         content: [
@@ -287,39 +314,59 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
         ],
       },
     ];
-
-    const { kit } = await generateKitWith(geminiProviders(activeKey), {
-      instructions: instructionsFor(input.detailLevel),
-      messages,
-      detailLevel: input.detailLevel,
-    });
-
-    succeeded = true;
-    if (hash) await setCachedKit(hash, kit);
-    return kitResponse(kit, false);
   } catch (error) {
-    if (
-      (APICallError.isInstance(error) && isTemporaryStatus(error.statusCode ?? 502)) ||
-      (error instanceof GeminiFilesError && isTemporaryStatus(error.status))
-    ) {
-      keepFiles = true;
-    }
+    await refund?.();
+    await removeFiles(error);
     return errorResponse(error);
-  } finally {
-    if (!succeeded) await refund?.();
-    // The kit is saved in the browser, so Google's copies aren't needed any more.
-    if (key && !keepFiles) {
-      const k = key;
-      await Promise.all(fileNames.map((name) => deleteFile(k, name)));
-    }
   }
+
+  return streamedKit(
+    request,
+    input.detailLevel,
+    async (hooks) => {
+      const { kit } = await generateKitWith(
+        geminiProviders(activeKey),
+        { instructions: instructionsFor(input.detailLevel), messages, detailLevel: input.detailLevel },
+        hooks,
+      );
+      return kit;
+    },
+    async (outcome) => {
+      if (outcome.ok) {
+        if (hash) await setCachedKit(hash, outcome.kit);
+        await removeFiles();
+      } else {
+        await refund?.();
+        await removeFiles(outcome.error);
+      }
+    },
+  );
+}
+
+/** Rate limits, outages and stalls clear up: a retry can reuse the uploaded files. */
+function isTemporaryFailure(error: unknown) {
+  return (
+    (APICallError.isInstance(error) && isTemporaryStatus(error.statusCode ?? 502)) ||
+    (error instanceof GeminiFilesError && isTemporaryStatus(error.status)) ||
+    error instanceof StallError ||
+    error instanceof ProvidersBusyError ||
+    (error instanceof Error && error.name === "TimeoutError")
+  );
 }
 
 /* ---------------- errors ---------------- */
 
 /** Maps a failure to a response; rate limits and outages are retried by the browser. */
 function errorResponse(error: unknown) {
-  if (!(APICallError.isInstance(error) || error instanceof GeminiFilesError)) {
+  if (
+    !(
+      APICallError.isInstance(error) ||
+      error instanceof GeminiFilesError ||
+      error instanceof StallError ||
+      error instanceof ProvidersBusyError ||
+      error instanceof ClientGoneError
+    )
+  ) {
     console.error("[generate-study-kit]", error instanceof Error ? error.message : error);
   }
 
@@ -328,6 +375,12 @@ function errorResponse(error: unknown) {
       "Server has no AI key configured. Add GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY to .env.local and restart.",
       500,
     );
+  }
+  if (error instanceof ProvidersBusyError) {
+    return jsonError(BUSY_MESSAGE, 429, "rate_limited", 30);
+  }
+  if (error instanceof StallError || error instanceof ClientGoneError) {
+    return jsonError(BUSY_MESSAGE, 503, "overloaded");
   }
   if (error instanceof InvalidUserKeyError) {
     return jsonError(error.message, 401, "invalid_key");
@@ -387,3 +440,128 @@ function errorResponse(error: unknown) {
   return jsonError("Something went wrong while generating your study kit.", 500);
 }
 
+
+/* ---------------- streaming ---------------- */
+
+type Outcome = { ok: true; kit: StudyKit } | { ok: false; error: unknown };
+
+/** Partial previews are sent at most this often; each one repeats the summary so far. */
+const PREVIEW_INTERVAL_MS = 300;
+
+/**
+ * Runs `produce` and streams the kit to the browser as it's written: preview
+ * events, then the kit or an error (see KitStreamEvent). The response waits
+ * for the first preview, so a failure before any output is still a plain
+ * JSON error with the right status, which the browser's retry logic expects.
+ * `finish` runs once, after the outcome is known (cache, refund, cleanup).
+ */
+async function streamedKit(
+  request: Request,
+  detailLevel: DetailLevel,
+  produce: (hooks: GenerateHooks) => Promise<StudyKit>,
+  finish: (outcome: Outcome) => Promise<void>,
+): Promise<Response> {
+  const encoder = new TextEncoder();
+  let output: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const early: string[] = [];
+  const write = (event: KitStreamEvent) => {
+    const line = `${JSON.stringify(event)}\n`;
+    if (!output) return void early.push(line);
+    try {
+      output.enqueue(encoder.encode(line));
+    } catch {
+      output = null; // the browser went away
+    }
+  };
+
+  let markStarted: () => void = () => {};
+  const started = new Promise<null>((resolve) => (markStarted = () => resolve(null)));
+  let lastPreview = "";
+  let lastSentAt = 0;
+  let pending: unknown = undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const sendPreview = (partial: unknown) => {
+    pending = undefined;
+    const preview = previewFromPartial(partial, detailLevel);
+    const json = JSON.stringify(preview);
+    if (json === lastPreview || (!preview.title && !preview.summary.tldr)) return;
+    lastPreview = json;
+    lastSentAt = Date.now();
+    write({ type: "preview", preview });
+    markStarted();
+  };
+
+  const hooks: GenerateHooks = {
+    signal: request.signal,
+    onPartial: (partial) => {
+      if (Date.now() - lastSentAt >= PREVIEW_INTERVAL_MS) return sendPreview(partial);
+      pending = partial;
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        if (pending !== undefined) sendPreview(pending);
+      }, PREVIEW_INTERVAL_MS);
+    },
+    onReset: () => {
+      clearTimeout(timer);
+      timer = undefined;
+      pending = undefined;
+      if (lastPreview) write({ type: "reset" });
+      lastPreview = "";
+    },
+  };
+
+  const job: Promise<Outcome> = produce(hooks).then(
+    (kit) => ({ ok: true, kit }),
+    (error: unknown) => ({ ok: false, error }),
+  );
+  const settle = async (outcome: Outcome) => {
+    clearTimeout(timer);
+    pending = undefined;
+    try {
+      await finish(outcome);
+    } catch (error) {
+      console.error("[generate-study-kit] finish failed:", error instanceof Error ? error.message : error);
+    }
+  };
+
+  const first = await Promise.race([started, job]);
+  if (first) {
+    // Settled before anything was streamed: answer with plain JSON.
+    await settle(first);
+    return first.ok ? kitResponse(first.kit, false) : errorResponse(first.error);
+  }
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      output = controller;
+      for (const line of early.splice(0)) controller.enqueue(encoder.encode(line));
+      void job.then(async (outcome) => {
+        clearTimeout(timer);
+        if (outcome.ok) {
+          write({ type: "kit", kit: outcome.kit, cached: false });
+        } else {
+          const res = errorResponse(outcome.error);
+          const body = (await res.json()) as ErrorBody;
+          write({ type: "error", status: res.status, ...body });
+        }
+        await settle(outcome);
+        try {
+          output?.close();
+        } catch {
+          // already closed by the browser
+        }
+      });
+    },
+    cancel() {
+      output = null;
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": `${KIT_STREAM_TYPE}; charset=utf-8`,
+      "Cache-Control": "no-store",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CircleAlert, ExternalLink, KeyRound, RotateCw, Timer, X } from "lucide-react";
+import { CircleAlert, ExternalLink, FlaskConical, KeyRound, RotateCw, Timer, X } from "lucide-react";
 import { looksLikeApiKey, MAX_AUTO_RETRIES } from "@/lib/retry";
 
 const PRIMARY =
@@ -14,12 +14,14 @@ export function RateLimitCountdown({
   secondsLeft,
   totalSeconds,
   attempt,
+  keptLabel,
   onRetryNow,
   onCancel,
 }: {
   secondsLeft: number;
   totalSeconds: number;
   attempt: number;
+  keptLabel: string;
   onRetryNow: () => void;
   onCancel: () => void;
 }) {
@@ -34,11 +36,11 @@ export function RateLimitCountdown({
           <Timer className="relative size-6 text-warn" />
         </span>
         <p className="mt-4 font-medium">
-          High traffic / Rate limit reached. Retrying automatically in{" "}
+          The free AI services are busy. Retrying automatically in{" "}
           <span className="tabular-nums">{secondsLeft}</span>s...
         </p>
         <p className="mt-1 text-xs text-muted">
-          Automatic retry {attempt} of {MAX_AUTO_RETRIES} · your files are already uploaded
+          Automatic retry {attempt} of {MAX_AUTO_RETRIES} · {keptLabel}
         </p>
 
         <div
@@ -79,6 +81,7 @@ export function ApiKeyFallback({
   onTryAgain,
   onUseSharedKey,
   onCancel,
+  onTrySample,
 }: {
   message: string;
   reason: FallbackReason;
@@ -87,6 +90,7 @@ export function ApiKeyFallback({
   onTryAgain: () => void;
   onUseSharedKey: () => void;
   onCancel: () => void;
+  onTrySample: () => void;
 }) {
   const [value, setValue] = useState("");
   const trimmed = value.trim();
@@ -105,7 +109,7 @@ export function ApiKeyFallback({
               ? "That API key didn't work"
               : reason === "visitor_limit"
                 ? "Hourly limit reached"
-                : "Still rate limited"}
+                : "The free AI services are all busy"}
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             {keyRejected
@@ -114,7 +118,7 @@ export function ApiKeyFallback({
                 ? `${message} With your own free key there's no hourly limit here.`
                 : usingOwnKey
                 ? `${message} StudyForge retried ${MAX_AUTO_RETRIES} times automatically and your own key is still rate limited. Wait a minute and try again, or paste a different key.`
-                : `${message} StudyForge retried ${MAX_AUTO_RETRIES} times automatically, so the shared Gemini key has probably used up its quota for now. Paste your own free Gemini API key to keep going.`}
+                : `StudyForge tried every free AI service ${MAX_AUTO_RETRIES} more times and they're still busy. This usually clears within a few minutes, and your notes are still here: press Try again shortly. Explore the sample kit meanwhile, or paste your own free Gemini API key to skip the queue.`}
           </p>
         </div>
       </div>
@@ -169,6 +173,11 @@ export function ApiKeyFallback({
         {reason === "retries_exhausted" && (
           <button onClick={onTryAgain} className={SECONDARY}>
             <RotateCw className="size-4" /> Try again
+          </button>
+        )}
+        {reason !== "key_rejected" && (
+          <button onClick={onTrySample} className={SECONDARY}>
+            <FlaskConical className="size-4" /> Explore the sample kit
           </button>
         )}
         {(usingOwnKey || keyRejected) && (
