@@ -132,7 +132,7 @@ export function TopicBreakdown({ topics }: { topics: Record<string, TopicScore> 
   if (rows.length === 0) return null;
   return (
     <div className="mt-6 rounded-2xl border border-line bg-bg/50 p-5 text-left">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">By topic</h3>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">By topic</h2>
       <ul className="mt-3 space-y-3">
         {rows.map((r) => {
           const weak = r.pct < MASTERY_THRESHOLD;

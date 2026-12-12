@@ -472,10 +472,10 @@ export function StudyStudio() {
 /** Headline and value prop, above the input card on the landing screen. */
 function Hero({ onTrySample }: { onTrySample: () => void }) {
   return (
-    <section className="mx-auto w-full max-w-7xl px-4 pt-8 pb-4 sm:px-6">
+    <section aria-labelledby="hero-title" className="mx-auto w-full max-w-7xl px-4 pt-8 pb-4 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 id="hero-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
             Forge a study kit from your notes
           </h1>
           <p className="mt-2 text-base leading-7 text-muted">

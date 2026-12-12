@@ -9,15 +9,15 @@
   --surface-2: #efebe2;
   --border: #e2ddd1;
   --ink: #2f343b;
-  --muted: #6f737a;
-  --accent: #4f7d74;
+  --muted: #63676e; /* 4.5:1+ on every light surface (axe) */
+  --accent: #467168; /* 4.5:1+ as text on light surfaces and behind button text */
   --accent-ink: #f7f5ef;
   --accent-soft: #e1ebe6;
-  --good: #4e7f5a;
+  --good: #436f4d;
   --good-soft: #e3eee2;
-  --bad: #a65a50;
+  --bad: #9a5248;
   --bad-soft: #f4e3dd;
-  --warn: #a77b35;
+  --warn: #805c24;
   --warn-soft: #f3ead7;
   color-scheme: light;
 }

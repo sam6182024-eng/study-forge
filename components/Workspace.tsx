@@ -111,7 +111,6 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
                 key={id}
                 role="tab"
                 aria-selected={tab === id}
-                aria-label={count !== null ? `${label} (${count})` : label}
                 onClick={() => setTab(id)}
                 className={`-mb-px flex min-w-0 shrink-0 flex-col items-center gap-1 border-b-2 px-0.5 pt-1 pb-2 text-[11px] whitespace-nowrap transition sm:flex-row sm:gap-2 sm:px-3 sm:pt-0 sm:pb-3 sm:text-sm ${
                   tab === id
@@ -126,7 +125,11 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
                 <span className="sm:hidden">{short}</span>
                 <span className="hidden sm:inline">{label}</span>
                 {count !== null && (
-                  <span className="hidden rounded-full bg-surface-2 px-1.5 text-xs text-muted sm:inline">{count}</span>
+                  <>
+                    {/* Phones have no room for the count chip; screen readers still hear it. */}
+                    <span className="sr-only sm:hidden"> {count}</span>
+                    <span className="hidden rounded-full bg-surface-2 px-1.5 text-xs text-muted sm:inline">{count}</span>
+                  </>
                 )}
               </button>
             );

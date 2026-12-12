@@ -52,7 +52,7 @@ function ExamSetup({
   return (
     <div className="mx-auto max-w-md rounded-2xl border border-line bg-bg/50 p-6 text-center">
       <ListChecks className="mx-auto size-8 text-accent" />
-      <h3 className="mt-3 text-lg font-semibold">Exam mode</h3>
+      <h2 className="mt-3 text-lg font-semibold">Exam mode</h2>
       <p className="mt-1 text-sm text-muted">
         How many questions? They&apos;re drawn at random from this kit&apos;s {total}.
       </p>
@@ -222,9 +222,9 @@ export function QuizTab({
 
         <TopicBreakdown topics={topicScores(pool, answers)} />
 
-        <h3 className="mt-8 text-xs font-semibold uppercase tracking-wider text-muted">
+        <h2 className="mt-8 text-xs font-semibold uppercase tracking-wider text-muted">
           Breakdown
-        </h3>
+        </h2>
         <ol className="mt-3 space-y-3">
           {pool.map((item, i) => {
             const ok = answers[item.id] === item.correctIndex;
@@ -300,7 +300,7 @@ export function QuizTab({
         })}
       </div>
 
-      <h3 className="mt-6 text-lg leading-relaxed font-medium"><FormattedText text={q.question} /></h3>
+      <h2 className="mt-6 text-lg leading-relaxed font-medium"><FormattedText text={q.question} /></h2>
 
       <div className="mt-5 space-y-2.5">
         {q.options.map((opt, i) => {

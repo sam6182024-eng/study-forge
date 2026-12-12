@@ -451,7 +451,6 @@ function FlipCard({
   return (
     <button
       onClick={onFlip}
-      aria-label={flipped ? "Show question" : "Show answer"}
       className="group mt-6 block h-72 w-full perspective-[1400px] outline-none sm:h-80"
     >
       <div
@@ -459,18 +458,26 @@ function FlipCard({
           flipped ? "rotate-y-180" : ""
         }`}
       >
-        <div className="absolute inset-0 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-sm backface-hidden group-focus-visible:ring-2 group-focus-visible:ring-accent">
+        {/* Only the side facing the student is read out, so the answer isn't spoiled. */}
+        <div
+          aria-hidden={flipped}
+          className="absolute inset-0 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-sm backface-hidden group-focus-visible:ring-2 group-focus-visible:ring-accent"
+        >
           <span className="text-xs font-medium uppercase tracking-wider text-muted">Question</span>
           <p className="m-auto max-h-full overflow-y-auto text-center text-xl leading-relaxed font-medium">
             <FormattedText text={card.front} />
           </p>
           <span className="text-center text-xs text-muted">Click or press Space to flip</span>
         </div>
-        <div className="absolute inset-0 flex rotate-y-180 flex-col rounded-2xl border border-accent/40 bg-accent-soft p-6 shadow-sm backface-hidden">
+        <div
+          aria-hidden={!flipped}
+          className="absolute inset-0 flex rotate-y-180 flex-col rounded-2xl border border-accent/40 bg-accent-soft p-6 shadow-sm backface-hidden"
+        >
           <span className="text-xs font-medium uppercase tracking-wider text-accent">Answer</span>
           <p className="m-auto max-h-full overflow-y-auto text-center text-lg leading-relaxed">
             <FormattedText text={card.back} />
           </p>
+          <span className="text-center text-xs text-ink/75">Click or press Space to flip back</span>
         </div>
       </div>
     </button>
@@ -489,7 +496,7 @@ function FlagButton({ kitId, cardId, flagged }: { kitId: string; cardId: string;
       }`}
     >
       <Flag className={`size-4 ${flagged ? "fill-current" : ""}`} />
-      <span className="hidden sm:inline">{flagged ? "Needs review" : "Mark for review"}</span>
+      <span className="sr-only sm:not-sr-only">{flagged ? "Needs review" : "Mark for review"}</span>
     </button>
   );
 }

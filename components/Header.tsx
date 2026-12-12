@@ -69,26 +69,24 @@ export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             onClick={onNew}
-            aria-label="New kit"
             className="flex min-h-10 items-center gap-1 rounded-lg px-2 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink sm:gap-1.5 sm:px-3"
           >
-            <Plus className="size-4" /> <span className="sm:hidden">New</span>
-            <span className="hidden sm:inline">New kit</span>
+            <Plus className="size-4" /> New<span className="sr-only sm:not-sr-only"> kit</span>
           </button>
 
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setOpen((o) => !o)}
               aria-expanded={open}
-              aria-label={`History, ${history.length} saved kit${history.length === 1 ? "" : "s"}`}
               aria-haspopup="menu"
               className="flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-sm transition hover:bg-surface-2 sm:gap-2 sm:px-3"
             >
               <History className="size-4 text-muted" />
-              <span className="hidden sm:inline">History</span>
+              <span className="sr-only sm:not-sr-only">History</span>
               {history.length > 0 && (
                 <span className="rounded-full bg-accent-soft px-1.5 text-xs text-accent">
                   {history.length}
+                  <span className="sr-only"> saved {history.length === 1 ? "kit" : "kits"}</span>
                 </span>
               )}
               <ChevronDown className={`hidden size-4 text-muted transition sm:block ${open ? "rotate-180" : ""}`} />

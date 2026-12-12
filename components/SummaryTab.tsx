@@ -21,9 +21,9 @@ import { ClozeContext, FormattedText } from "./FormattedText";
 
 function SectionTitle({ icon: Icon, children }: { icon: typeof BookOpen; children: React.ReactNode }) {
   return (
-    <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted print:text-[8pt] print:text-black">
+    <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted print:text-[8pt] print:text-black">
       <Icon className="size-4 print:hidden" /> {children}
-    </h3>
+    </h2>
   );
 }
 
@@ -133,9 +133,9 @@ export function SummaryTab({
               {summary.sections.map(({ heading, bullets, processFlow }, i) => (
                 <div key={i} className="border-l-2 border-accent/40 pl-4 print:mb-2 print:break-inside-avoid print:border-black/30 print:pl-2">
                   <div className="flex items-start justify-between gap-3">
-                    <h4 className="font-semibold print:text-[9.5pt]">
+                    <h3 className="font-semibold print:text-[9.5pt]">
                       <FormattedText text={heading} />
-                    </h4>
+                    </h3>
                     {onExplain && !draft && (
                       <button
                         onClick={() => onExplain({ heading, bullets, processFlow })}

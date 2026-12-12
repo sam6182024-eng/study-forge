@@ -225,7 +225,7 @@ function QuestionStep({
   return (
     <div>
       <StepMeta index={index} total={total} label="Missed question" />
-      <h3 className="mt-4 text-lg leading-relaxed font-medium"><FormattedText text={question.question} /></h3>
+      <h2 className="mt-4 text-lg leading-relaxed font-medium"><FormattedText text={question.question} /></h2>
       <div className="mt-4 space-y-2.5">
         {question.options.map((opt, i) => {
           const isAnswer = i === question.correctIndex;
