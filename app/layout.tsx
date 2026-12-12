@@ -15,10 +15,21 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const TITLE = "StudyForge — AI Study & Exam Simulator";
+const DESCRIPTION =
+  "Turn a PDF, a photo of your notes or pasted text into a summary, flashcards and a practice exam, free.";
+
+// Share previews need absolute URLs. Vercel sets the production domain; fall back for local runs.
+const SITE = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: "StudyForge — AI Study & Exam Simulator",
-  description:
-    "Turn PDFs and images into summaries, flashcards and practice exams.",
+  metadataBase: new URL(SITE),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: "StudyForge", type: "website", url: "/" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 // Applies the saved theme before first paint so there is no flash.
