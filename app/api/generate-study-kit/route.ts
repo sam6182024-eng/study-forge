@@ -1,3 +1,4 @@
+import { rejectBots } from "@/lib/bot-check";
 import {
   APICallError,
   LoadAPIKeyError,
@@ -130,6 +131,10 @@ async function charge(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // Before anything else: scripted requests never reach the cache, the limit or the AI.
+  const bot = await rejectBots();
+  if (bot) return bot;
+
   let body: unknown;
   try {
     body = await request.json();

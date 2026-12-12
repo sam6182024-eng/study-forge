@@ -1,3 +1,4 @@
+import { rejectBots } from "@/lib/bot-check";
 import { z } from "zod";
 import { ACCEPTED_MIME_TYPES, MAX_FILE_BYTES } from "@/lib/schema";
 import {
@@ -37,6 +38,9 @@ function jsonError(
  * The browser then uploads the bytes directly to Google with that URL.
  */
 export async function POST(request: Request) {
+  const bot = await rejectBots();
+  if (bot) return bot;
+
   let body: unknown;
   try {
     body = await request.json();

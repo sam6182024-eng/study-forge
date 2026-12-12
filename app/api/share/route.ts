@@ -1,3 +1,4 @@
+import { rejectBots } from "@/lib/bot-check";
 import { z } from "zod";
 import { normaliseLearningPoints, storedKitSchema, upgradeStoredKit } from "@/lib/schema";
 import { isShared, saveSharedKit, shareIdFor } from "@/lib/share-store";
@@ -17,6 +18,9 @@ function jsonError(error: string, status: number, retryAfterSeconds: number | nu
 
 /** Saves a kit and returns the id of its read-only public link (/kit/[id]). */
 export async function POST(request: Request) {
+  const bot = await rejectBots();
+  if (bot) return bot;
+
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return jsonError("This kit is too large to share.", 413);
 
