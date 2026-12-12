@@ -2,6 +2,11 @@
 // server can turn away scripts before they spend the shared AI quota. No
 // CAPTCHA; real visitors never see it.
 import { initBotId } from "botid/client/core";
+import { z } from "zod";
+
+// Our Content-Security-Policy forbids eval. Zod probes for it once with new Function(), which the
+// browser reports as a CSP issue even though Zod catches it. jitless skips the probe.
+z.config({ jitless: true });
 
 initBotId({
   protect: [
