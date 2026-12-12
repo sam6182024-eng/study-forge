@@ -414,7 +414,8 @@ export function InputCard({
                   : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
               }`}
             >
-              {label} <span className="text-xs font-normal text-muted">({hint})</span>
+              {label}{" "}
+              <span className={`text-xs font-normal ${detail === id ? "text-ink/75" : "text-muted"}`}>({hint})</span>
             </button>
           ))}
         </div>
