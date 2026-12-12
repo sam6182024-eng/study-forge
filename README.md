@@ -29,6 +29,7 @@ Images and scanned PDFs need a model that can see them, so they go to the Gemini
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini free tier. Needed for images and scanned PDFs. `GEMINI_MODEL` / `GEMINI_BACKUP_MODEL` override the models. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis: per-visitor rate limits and the kit cache. Without them both live in process memory. |
 | `RATE_LIMIT_KITS_PER_HOUR` | Kits per visitor per hour (default 6). Cache hits don't count. |
+| `RATE_LIMIT_SHARES_PER_HOUR` | New share links per visitor per hour (default 20). Shared kits live in Redis for 180 days at `/kit/[id]`. |
 
 Generated kits are cached for 30 days under a SHA-256 of the normalised text (or Google's hashes of the
 uploaded files) plus the detail level, so the same notes never cost a second AI call.

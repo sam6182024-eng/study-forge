@@ -131,3 +131,33 @@ body {
   overflow-y: hidden;
   padding: 2px 0;
 }
+
+/* Print / Save PDF from the Summary tab: a compact, light study guide. */
+@media print {
+  @page {
+    margin: 11mm 12mm;
+  }
+  :root,
+  .dark {
+    --bg: #fff;
+    --surface: #fff;
+    --surface-2: #f2f2f2;
+    --border: #ccc;
+    --ink: #000;
+    --muted: #333;
+    --accent: #1f4d44;
+    --accent-soft: #eef3f1;
+    --good-soft: #eef5ee;
+    --warn-soft: #fbf6ea;
+    color-scheme: light;
+  }
+  body {
+    background: #fff;
+    font-size: 9pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .summary-guide strong {
+    font-weight: 700;
+  }
+}

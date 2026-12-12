@@ -1,21 +1,89 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, CircleCheck, CircleX, Repeat, RotateCcw, Trophy } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  ListChecks,
+  Play,
+  Repeat,
+  RotateCcw,
+  Trophy,
+} from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
 import { recordQuizResult, resolveMissed } from "@/lib/store";
 import { FormattedText } from "./FormattedText";
 
 const LETTERS = "ABCDEF";
+const EXAM_SIZES = [5, 10, 15] as const;
 
-export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQuestion[] }) {
-  const [pool, setPool] = useState<QuizQuestion[]>(questions);
+/** `count` questions in random order (all of them if there are fewer). */
+function pickQuestions(questions: QuizQuestion[], count: number) {
+  const shuffled = [...questions];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled.slice(0, count);
+}
+
+/** Pick how many questions before the exam starts. */
+function ExamSetup({ total, onStart }: { total: number; onStart: (count: number) => void }) {
+  const sizes: number[] = EXAM_SIZES.filter((n) => n < total);
+  if (total <= EXAM_SIZES[EXAM_SIZES.length - 1]) sizes.push(total);
+  else sizes.push(EXAM_SIZES[EXAM_SIZES.length - 1]);
+  const [count, setCount] = useState(sizes.includes(10) ? 10 : sizes[sizes.length - 1]);
+  return (
+    <div className="mx-auto max-w-md rounded-2xl border border-line bg-bg/50 p-6 text-center">
+      <ListChecks className="mx-auto size-8 text-accent" />
+      <h3 className="mt-3 text-lg font-semibold">Exam mode</h3>
+      <p className="mt-1 text-sm text-muted">
+        How many questions? They&apos;re drawn at random from this kit&apos;s {total}.
+      </p>
+      <div role="radiogroup" aria-label="Number of questions" className="mt-5 flex justify-center gap-2">
+        {sizes.map((n) => (
+          <button
+            key={n}
+            role="radio"
+            aria-checked={count === n}
+            onClick={() => setCount(n)}
+            className={`min-w-16 rounded-xl border px-4 py-3 text-lg font-semibold tabular-nums transition ${
+              count === n
+                ? "border-accent bg-accent-soft text-ink"
+                : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+            }`}
+          >
+            {n}
+            {n === total && !(EXAM_SIZES as readonly number[]).includes(n) && (
+              <span className="block text-[10px] font-normal uppercase tracking-wider">all</span>
+            )}
+          </button>
+        ))}
+      </div>
+      <button
+        onClick={() => onStart(count)}
+        className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
+      >
+        <Play className="size-4" /> Start {count}-question exam
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Exam mode. With a kitId, the score and missed questions are saved (misses
+ * go to the Review tab); without one (a shared, read-only kit) nothing is saved.
+ */
+export function QuizTab({ kitId, questions }: { kitId: string | null; questions: QuizQuestion[] }) {
+  // Null until the student picks how many questions to take.
+  const [pool, setPool] = useState<QuizQuestion[] | null>(null);
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [finished, setFinished] = useState(false);
   const [round, setRound] = useState(1);
 
-  const q = pool[current];
+  const q = pool?.[current];
   const selected = q ? answers[q.id] : undefined;
   const answered = selected !== undefined;
 
@@ -26,11 +94,26 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
     setFinished(false);
   }
 
+  if (!pool) {
+    return (
+      <ExamSetup
+        total={questions.length}
+        onStart={(count) => {
+          setRound(1);
+          start(pickQuestions(questions, count));
+        }}
+      />
+    );
+  }
+
   function finishExam() {
+    if (!pool) return;
     const missedIds = pool
       .filter((x) => answers[x.id] !== x.correctIndex)
       .map((x) => x.id);
-    if (round === 1) {
+    if (!kitId) {
+      // Read-only kit: nothing to save.
+    } else if (round === 1) {
       recordQuizResult(kitId, {
         correct: pool.length - missedIds.length,
         total: pool.length,
@@ -81,11 +164,12 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
             <button
               onClick={() => {
                 setRound(1);
-                start(questions);
+                setFinished(false);
+                setPool(null);
               }}
               className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm transition hover:bg-surface-2"
             >
-              <RotateCcw className="size-4" /> Restart full exam
+              <RotateCcw className="size-4" /> New exam
             </button>
           </div>
         </div>
@@ -206,9 +290,23 @@ export function QuizTab({ kitId, questions }: { kitId: string; questions: QuizQu
           }`}
         >
           <p className={`font-semibold ${isCorrect ? "text-good" : "text-bad"}`}>
-            {isCorrect ? "Correct!" : `Not quite — the answer is ${LETTERS[q.correctIndex]}.`}
+            {isCorrect ? "Correct!" : `Not quite. The answer is ${LETTERS[q.correctIndex]}.`}
           </p>
-          <p className="mt-1"><FormattedText text={q.explanation} /></p>
+          {isCorrect ? (
+            <p className="mt-1"><FormattedText text={q.explanation} /></p>
+          ) : (
+            <>
+              <p className="mt-2 font-medium">
+                Why {LETTERS[q.correctIndex]} (<FormattedText text={q.options[q.correctIndex]} />) is right:
+              </p>
+              <p className="mt-0.5"><FormattedText text={q.explanation} /></p>
+              {kitId && (
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+                  <RotateCcw className="size-3.5" /> Parked in Review when you finish, so you can retry it.
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
 

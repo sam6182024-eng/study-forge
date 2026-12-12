@@ -8,10 +8,10 @@
  */
 import { createHash } from "node:crypto";
 import { getRedis } from "./redis";
-import { storedKitSchema, type DetailLevel, type StudyKit } from "./schema";
+import { storedKitSchema, upgradeStoredKit, type DetailLevel, type StudyKit } from "./schema";
 
 /** Bump when the kit format or prompt changes, so old cached kits aren't served. */
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const KEY_PREFIX = "studyforge:kitcache";
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_MEMORY_ENTRIES = 100;
@@ -48,7 +48,7 @@ export async function getCachedKit(hash: string): Promise<StudyKit | null> {
     const value = redis ? await redis.get<unknown>(key) : memory.get(key);
     if (!value) return null;
     const parsed = storedKitSchema.safeParse(value);
-    return parsed.success ? (parsed.data as StudyKit) : null;
+    return parsed.success ? upgradeStoredKit(parsed.data) : null;
   } catch (error) {
     console.error("[kit-cache] Read failed; treating as a miss.", error);
     return null;

@@ -55,7 +55,9 @@ const REPLACEMENTS: Record<string, string> = {
 function clean(text: string) {
   let out = "";
   // The PDF can't render LaTeX, so math becomes readable plain text first.
-  for (const ch of mathToPlainText(text).replace(/\r\n?/g, "\n").replace(/\t/g, "  ")) {
+  // **bold** markers are for the app; the PDF shows the plain words.
+  const plain = mathToPlainText(text.replace(/\*\*(.+?)\*\*/g, "$1"));
+  for (const ch of plain.replace(/\r\n?/g, "\n").replace(/\t/g, "  ")) {
     if (ch in REPLACEMENTS) {
       out += REPLACEMENTS[ch];
     } else if (ch === "\n" || (ch >= " " && ch <= "~") || (ch >= "¡" && ch <= "ÿ")) {
@@ -234,36 +236,64 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
   const section = (title: string) => w.sectionHeading(`Section ${++sectionNumber}`, title);
 
   section("Summary");
-  w.subHeading("Overview");
-  const paragraphs = kit.summary.overview.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  const { summary } = kit;
+  w.subHeading(summary.tldr ? "The Big Picture" : "Overview");
+  const paragraphs = (summary.tldr || summary.overview || "")
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   paragraphs.forEach((para, i) => {
     w.text(para, { size: 11 });
     if (i < paragraphs.length - 1) w.space(3);
   });
   w.space(8);
 
-  if (kit.summary.sections.length) {
+  if (summary.sections.length) {
     w.subHeading("In Depth");
-    for (const { heading, content } of kit.summary.sections) {
+    for (const { heading, bullets, processFlow } of summary.sections) {
       // Keep each heading with at least the start of its text.
       w.keepTogether(w.measure(heading, { size: 11.5, bold: true }) + 30);
       w.text(heading, { size: 11.5, bold: true });
       w.space(1.5);
-      w.text(content.trim(), { size: 10.5 });
+      for (const bullet of bullets) {
+        w.hanging("bullet", bullet, { size: 10.5, gutter: 5 });
+        w.space(1.2);
+      }
+      if (processFlow) {
+        w.space(1);
+        w.text(`Process: ${processFlow}`, { size: 10, italic: true, color: ACCENT });
+      }
       w.space(5);
     }
     w.space(3);
   }
 
-  w.subHeading("Key Takeaways");
-  for (const point of kit.summary.keyPoints) {
-    w.hanging("bullet", point, { size: 11, gutter: 5 });
-    w.space(1.8);
+  if (summary.keyPoints?.length) {
+    w.subHeading("Key Takeaways");
+    for (const point of summary.keyPoints) {
+      w.hanging("bullet", point, { size: 11, gutter: 5 });
+      w.space(1.8);
+    }
+    w.space(6);
   }
-  w.space(6);
+
+  if (summary.confusedTerms.length) {
+    w.subHeading("Don't Mix These Up");
+    for (const { termA, termB, difference } of summary.confusedTerms) {
+      const head = `${termA}  vs  ${termB}`;
+      w.keepTogether(
+        w.measure(head, { size: 11, bold: true }) + w.measure(difference, { size: 10.5, indent: 4 }) + 4,
+      );
+      w.text(head, { size: 11, bold: true });
+      w.space(0.6);
+      w.text(difference, { size: 10.5, indent: 4 });
+      w.space(4);
+    }
+    w.space(2);
+  }
 
   w.subHeading("Key Terms & Definitions");
-  for (const { term, definition } of kit.summary.keyTerms) {
+  for (const { term, definition } of summary.keyTerms) {
     w.keepTogether(
       w.measure(term, { size: 11, bold: true }) +
         w.measure(definition, { size: 10.5, indent: 4 }) +
@@ -273,6 +303,15 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
     w.space(0.6);
     w.text(definition, { size: 10.5, indent: 4 });
     w.space(4);
+  }
+
+  if (summary.memoryTricks.length) {
+    w.space(2);
+    w.subHeading("Memory Tricks");
+    for (const trick of summary.memoryTricks) {
+      w.hanging("bullet", trick, { size: 10.5, gutter: 5 });
+      w.space(1.8);
+    }
   }
 
   // Learning points, with self-check questions (answers are in the Answer Key)

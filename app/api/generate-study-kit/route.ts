@@ -187,6 +187,7 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
     const { kit, provider, model } = await generateKitWith(providers, {
       instructions: instructionsFor(input.detailLevel),
       messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames) }],
+      detailLevel: input.detailLevel,
     });
     console.info(`[generate-study-kit] text kit from ${provider} (${model})`);
 
@@ -290,6 +291,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     const { kit } = await generateKitWith(geminiProviders(activeKey), {
       instructions: instructionsFor(input.detailLevel),
       messages,
+      detailLevel: input.detailLevel,
     });
 
     succeeded = true;

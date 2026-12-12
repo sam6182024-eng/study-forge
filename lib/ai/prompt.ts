@@ -2,10 +2,9 @@ import { z } from "zod";
 import { studyKitSchema, type DetailLevel } from "@/lib/schema";
 
 type Ranges = {
-  overview: string;
   sections: string;
-  sectionBody: string;
-  keyPoints: string;
+  bullets: string;
+  confusedTerms: string;
   keyTerms: string;
   flashcards: string;
   quiz: string;
@@ -14,20 +13,18 @@ type Ranges = {
 
 const RANGES: Record<DetailLevel, Ranges> = {
   cram: {
-    overview: "1 to 2 short paragraphs",
     sections: "2 to 5",
-    sectionBody: "1 short paragraph",
-    keyPoints: "5 to 8",
+    bullets: "2 to 4 short",
+    confusedTerms: "1 to 3",
     keyTerms: "5 to 10",
     flashcards: "10 to 15",
     quiz: "10 to 15",
     learningPoints: "3 to 5",
   },
   standard: {
-    overview: "3 to 5 paragraphs",
     sections: "3 to 8",
-    sectionBody: "1 to 3 detailed paragraphs",
-    keyPoints: "6 to 15",
+    bullets: "3 to 7 detailed",
+    confusedTerms: "2 to 5",
     keyTerms: "6 to 20",
     flashcards: "12 to 25",
     quiz: "15 to 20",
@@ -61,12 +58,21 @@ cause, consequence, date, comparison) rather than returning fewer items.
 
 Rules:
 - title: concise topic title detected from the material.
-- summary.overview: ${r.overview} separated by blank lines: what the material covers, its main ideas,
-  how they connect, and why they matter.
+- summary.tldr: exactly 2 plain-English sentences giving the big picture: what this is about and why it
+  matters. No jargon a beginner wouldn't know.
 - summary.sections: one entry per major topic or section of the material, in the material's order
-  (${r.sections}). Each has a heading and ${r.sectionBody} with that part's specific content.
-- summary.keyPoints: ${r.keyPoints} of the most important takeaways, 1–2 specific sentences each.
-- summary.keyTerms: ${r.keyTerms} important terms, each with a precise 1–2 sentence definition and a short
+  (${r.sections}). Each has a heading and ${r.bullets} bullets with that part's specific facts, one idea
+  per bullet. In bullets, wrap key vocabulary, names, dates, numbers and formulas in double asterisks
+  for bold, e.g. "**Mitochondria** make **ATP** by **aerobic respiration**". Bold 1–3 items per bullet,
+  never whole sentences.
+  processFlow: if the section describes a process, sequence, cycle or cause-and-effect chain, write its
+  steps as short phrases joined by " → ", ending with the result, e.g. "Light absorbed → water split →
+  ATP and NADPH made → sugar built". Otherwise "".
+- summary.confusedTerms: ${r.confusedTerms} pairs of concepts from the material that students commonly mix
+  up (termA, termB) with the key difference in 1–2 sentences. Use [] if the material has none.
+- summary.memoryTricks: 2 to 3 mnemonics, acronyms or relatable real-world analogies that make the
+  hardest ideas stick. The trick itself can be invented, but every fact in it must come from the material.
+- summary.keyTerms (glossary): ${r.keyTerms} important terms, each with a precise 1–2 sentence definition and a short
   example where it helps.
 - flashcards: ${r.flashcards} cards. Mix kinds: definitions, explaining why or how, cause and effect, comparing
   two ideas, applying a concept, and formulas or key figures. Fronts are specific questions, not bare
@@ -75,7 +81,8 @@ Rules:
   Mix straightforward recall with questions that test understanding and application (scenarios,
   "which best explains", calculations where the material has them). Wrong options should be believable
   misconceptions, not obviously silly. correctIndex is the ZERO-BASED index of the correct option; vary
-  its position. Each explanation says why the answer is right and briefly why each other option is wrong.
+  its position. Each explanation is 1–2 clear sentences on why the correct answer is right (mention
+  the most tempting wrong option only if that helps).
 - learningPoints: break the material into ${r.learningPoints} distinct, numbered learning objectives that
   together cover it. id is "LP-1", "LP-2", ... and number is 1, 2, ... in teaching order.
   title is a short, specific concept name. objective is 1–2 sentences stating what the student must be able
@@ -87,7 +94,8 @@ Rules:
   point (not other points). correctIndex is zero-based; vary its position. Each explanation says why the
   answer is right and why the other options are wrong.
 - Use short unique ids such as "f1", "f2" and "q1", "q2".
-- If the material is unreadable or empty, still return the best kit you can and say so in the overview.
+- Use **bold** only inside summary bullets, the tldr and memory tricks.
+- If the material is unreadable or empty, still return the best kit you can and say so in the tldr.
 
 Symbols, formulas and math (applies to every field):
 - Write simple subscripts, superscripts, chemical formulas and symbols directly as Unicode characters,

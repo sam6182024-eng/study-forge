@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FileDown, FileBraces, LoaderCircle } from "lucide-react";
 import { exportKitJson } from "@/lib/export";
 import type { SavedKit } from "@/lib/store";
+import { ShareButton } from "./ShareButton";
 
 const BUTTON =
   "flex items-center gap-1.5 rounded-lg border border-line bg-bg/60 px-3 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-50";
@@ -29,7 +30,8 @@ export function ExportButtons({ saved }: { saved: SavedKit }) {
 
   return (
     <div className="flex flex-col items-end gap-1.5">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-start justify-end gap-2">
+        <ShareButton kit={saved.kit} className={BUTTON} />
         <button
           onClick={() => exportKitJson(saved.kit)}
           title="Download this kit as a JSON backup"

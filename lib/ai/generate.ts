@@ -23,7 +23,7 @@ import {
   type LanguageModel,
   type ModelMessage,
 } from "ai";
-import { normaliseKit, studyKitSchema, type StudyKit } from "@/lib/schema";
+import { normaliseKit, studyKitSchema, type DetailLevel, type StudyKit } from "@/lib/schema";
 import { jsonModeInstructions } from "./prompt";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -131,7 +131,7 @@ export class UnusableKitError extends Error {
  */
 export async function generateKitWith(
   providers: KitProvider[],
-  request: { instructions: string; messages: ModelMessage[] },
+  request: { instructions: string; messages: ModelMessage[]; detailLevel: DetailLevel },
 ): Promise<{ kit: StudyKit; provider: KitProvider["name"]; model: string }> {
   let lastError: unknown = new Error("No AI provider is configured.");
 
@@ -152,7 +152,7 @@ export async function generateKitWith(
         });
         // Count limits and answer-index checks happen here because the
         // schema can't carry them; this also gives items unique ids.
-        const kit = normaliseKit(result.output);
+        const kit = normaliseKit(result.output, request.detailLevel);
         if (kit.quiz.length < MIN_QUIZ || kit.flashcards.length < MIN_FLASHCARDS) {
           throw new UnusableKitError();
         }

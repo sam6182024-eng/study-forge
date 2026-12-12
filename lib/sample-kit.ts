@@ -10,40 +10,69 @@ export const SAMPLE_SOURCE = "StudyForge sample";
 export const SAMPLE_KIT: StudyKit = {
   title: "Photosynthesis (Sample Kit)",
   summary: {
-    overview: `Photosynthesis is the process plants, algae and some bacteria use to turn light energy into chemical energy stored in glucose. The overall equation is 6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂, powered by light absorbed by chlorophyll inside chloroplasts.
-
-The process runs in two linked stages. The light-dependent reactions in the thylakoid membranes split water, release O₂ and make ATP and NADPH. The Calvin cycle in the stroma then uses that ATP and NADPH to fix CO₂ into sugar.
-
-The rate of photosynthesis is limited by whichever factor is in shortest supply: light intensity, CO₂ concentration or temperature. Understanding these limiting factors explains how farmers boost crop yields in greenhouses.`,
+    tldr: "Photosynthesis is how plants turn sunlight, water and carbon dioxide into sugar and oxygen. It feeds almost every food chain on Earth and puts the oxygen we breathe into the air.",
+    detailLevel: "standard",
     sections: [
       {
         heading: "Where it happens",
-        content:
-          "Photosynthesis takes place in chloroplasts, found mainly in leaf mesophyll cells. Each chloroplast contains stacks of thylakoids (grana) surrounded by a fluid called the stroma. Chlorophyll a and b sit in the thylakoid membranes and absorb mostly red and blue light, reflecting green.",
+        bullets: [
+          "Photosynthesis takes place in **chloroplasts**, mostly in leaf **mesophyll** cells.",
+          "Each chloroplast holds stacks of **thylakoids** (grana) surrounded by fluid called the **stroma**.",
+          "**Chlorophyll a and b** in the thylakoid membranes absorb mostly **red and blue light** and reflect green.",
+        ],
+        processFlow: "",
       },
       {
         heading: "Light-dependent reactions",
-        content:
-          "In the thylakoid membranes, light excites electrons in chlorophyll (photosystems II and I). Water is split (photolysis): 2 H₂O → 4 H⁺ + 4 e⁻ + O₂, which replaces the lost electrons and releases oxygen as a by-product. The electron transport chain pumps H⁺ into the thylakoid space, and ATP synthase uses that gradient to make ATP. NADP⁺ is reduced to NADPH.",
+        bullets: [
+          "Happen in the **thylakoid membranes**; light excites electrons in **photosystems II and I**.",
+          "**Photolysis** splits water: **2 H₂O → 4 H⁺ + 4 e⁻ + O₂**, releasing oxygen as a by-product.",
+          "H⁺ pumped into the thylakoid space flows back through **ATP synthase**, making **ATP**.",
+          "**NADP⁺** is reduced to **NADPH**, which carries electrons to the Calvin cycle.",
+        ],
+        processFlow: "Light absorbed by chlorophyll → water split (O₂ released) → H⁺ gradient drives ATP synthase → ATP and NADPH made",
       },
       {
         heading: "The Calvin cycle",
-        content:
-          "In the stroma, the enzyme RuBisCO fixes CO₂ onto ribulose bisphosphate (RuBP, 5 carbons), forming two molecules of 3-phosphoglycerate (3-PGA). ATP and NADPH reduce 3-PGA to G3P (glyceraldehyde-3-phosphate). Most G3P regenerates RuBP; the rest builds glucose. Three turns of the cycle fix 3 CO₂ and export one G3P.",
+        bullets: [
+          "Runs in the **stroma** and uses the ATP and NADPH from the light reactions.",
+          "**RuBisCO** fixes CO₂ onto **RuBP** (5 carbons), giving two **3-PGA** molecules.",
+          "ATP and NADPH reduce 3-PGA to **G3P**; most G3P regenerates RuBP, the rest builds glucose.",
+          "**Three turns** fix 3 CO₂ and export **one G3P**.",
+        ],
+        processFlow: "CO₂ fixed onto RuBP by RuBisCO → 3-PGA reduced to G3P → RuBP regenerated → G3P builds glucose",
       },
       {
         heading: "Limiting factors",
-        content:
-          "Light intensity, CO₂ concentration and temperature each limit the rate. Raising the limiting factor increases the rate until another factor becomes limiting, so the graph levels off. Temperature acts through enzymes like RuBisCO: the rate rises to an optimum (often around 25–35 °C) and then falls as enzymes denature.",
+        bullets: [
+          "The rate is set by the factor in shortest supply: **light intensity**, **CO₂ concentration** or **temperature**.",
+          "Raising the limiting factor raises the rate until another factor limits it, so the graph **levels off**.",
+          "Temperature acts through enzymes: the rate rises to an **optimum (about 25–35 °C)**, then falls as enzymes **denature**.",
+        ],
+        processFlow: "",
       },
     ],
-    keyPoints: [
-      "Overall equation: 6 CO₂ + 6 H₂O → C₆H₁₂O₆ + 6 O₂ (light energy, chlorophyll).",
-      "Light-dependent reactions occur in the thylakoid membranes and produce ATP, NADPH and O₂.",
-      "The oxygen released comes from splitting water (photolysis), not from CO₂.",
-      "The Calvin cycle in the stroma uses ATP and NADPH to fix CO₂ into G3P, the building block of glucose.",
-      "RuBisCO is the enzyme that fixes CO₂ onto RuBP.",
-      "The rate is set by the limiting factor: light, CO₂ or temperature.",
+    confusedTerms: [
+      {
+        termA: "Thylakoid",
+        termB: "Stroma",
+        difference: "Thylakoids are the membrane sacs where the light-dependent reactions happen; the stroma is the fluid around them where the Calvin cycle runs.",
+      },
+      {
+        termA: "RuBP",
+        termB: "RuBisCO",
+        difference: "RuBP is the 5-carbon sugar that accepts CO₂; RuBisCO is the enzyme that attaches the CO₂ to it.",
+      },
+      {
+        termA: "Light-dependent reactions",
+        termB: "Calvin cycle",
+        difference: "The light reactions capture energy (making ATP, NADPH and O₂); the Calvin cycle spends that energy to build sugar from CO₂.",
+      },
+    ],
+    memoryTricks: [
+      "**\"Light makes the batteries, Calvin spends them\"**: the light reactions charge ATP and NADPH, and the Calvin cycle uses them to build sugar.",
+      "**O₂ comes from H₂O**: both have an \"O\" you can see. The oxygen you breathe was once part of a water molecule, not CO₂.",
+      "**Limiting factor = the slowest worker on an assembly line**: speeding up anyone else won't help until that worker speeds up.",
     ],
     keyTerms: [
       { term: "Chloroplast", definition: "The organelle where photosynthesis happens, containing thylakoids and stroma." },

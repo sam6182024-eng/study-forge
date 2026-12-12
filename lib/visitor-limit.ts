@@ -29,6 +29,8 @@ function envLimit(name: string, fallback: number) {
 export const KITS_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_HOUR", 6);
 /** Upload sessions per visitor per hour (guards Google file storage). */
 export const UPLOADS_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_HOUR", 60);
+/** New share links per visitor per hour (guards Redis storage). */
+export const SHARES_PER_HOUR = envLimit("RATE_LIMIT_SHARES_PER_HOUR", 20);
 
 /** Best-effort client IP. Behind Vercel or another proxy this is the real client. */
 export function visitorId(request: Request) {
@@ -140,7 +142,7 @@ function getStore(): Store {
 
 export type LimitCheck = { ok: true } | { ok: false; retryAfterSeconds: number; limit: number };
 
-async function limit(kind: "kit" | "upload", id: string, max: number, record: boolean) {
+async function limit(kind: "kit" | "upload" | "share", id: string, max: number, record: boolean) {
   const key = `${KEY_PREFIX}:${kind}:${id}`;
   const now = Date.now();
   const member = record ? `${now}:${crypto.randomUUID()}` : null;
@@ -190,6 +192,11 @@ export async function takeKit(id: string): Promise<LimitCheck & { refund?: () =>
 /** Checks and counts one upload session. */
 export async function takeUpload(id: string): Promise<LimitCheck> {
   return (await limit("upload", id, UPLOADS_PER_HOUR, true)).check;
+}
+
+/** Checks and counts one new share link. */
+export async function takeShare(id: string): Promise<LimitCheck> {
+  return (await limit("share", id, SHARES_PER_HOUR, true)).check;
 }
 
 export function describeWait(seconds: number) {

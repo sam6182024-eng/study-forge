@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+/** How much the kit covers: Cram (quick) or Standard (detailed). */
+export const DETAIL_LEVELS = ["cram", "standard"] as const;
+export type DetailLevel = (typeof DETAIL_LEVELS)[number];
+
 // Gemini refuses schemas with "too many states". Array length limits, number
 // bounds and long descriptions all add states, so the schema sent to Gemini
 // has none of them and short descriptions; the detailed guidance lives in the
@@ -22,18 +26,21 @@ const learningPointSchema = z.object({
   miniQuiz: z.array(miniQuestionSchema).describe("Exactly 3 questions."),
 });
 
-const summarySectionsSchema = z.array(
-  z.object({
-    heading: z.string(),
-    content: z.string().describe("1-3 detailed paragraphs."),
-  }),
-);
+const keyTermSchema = z.object({ term: z.string(), definition: z.string() });
+const confusedTermSchema = z.object({ termA: z.string(), termB: z.string(), difference: z.string() });
 
 const summarySchema = z.object({
-  overview: z.string().describe("3-5 paragraphs."),
-  sections: summarySectionsSchema,
-  keyPoints: z.array(z.string()),
-  keyTerms: z.array(z.object({ term: z.string(), definition: z.string() })),
+  tldr: z.string().describe("Big picture in 2 plain sentences."),
+  sections: z.array(
+    z.object({
+      heading: z.string(),
+      bullets: z.array(z.string()).describe("Specific facts; **bold** key terms."),
+      processFlow: z.string().describe('Steps joined by " → ", or "".'),
+    }),
+  ),
+  confusedTerms: z.array(confusedTermSchema),
+  memoryTricks: z.array(z.string()),
+  keyTerms: z.array(keyTermSchema),
 });
 
 const flashcardSchema = z.object({
@@ -47,10 +54,10 @@ const quizQuestionSchema = z.object({
   question: z.string(),
   options: z.array(z.string()).describe("4 answer choices."),
   correctIndex: z.number().int().describe("Zero-based index of the correct option."),
-  explanation: z.string().describe("Why it is right and the others are wrong."),
+  explanation: z.string().describe("1-2 sentences: why the answer is right."),
 });
 
-/** What Gemini must return. */
+/** What the AI must return. */
 export const studyKitSchema = z.object({
   title: z.string(),
   summary: summarySchema,
@@ -59,11 +66,28 @@ export const studyKitSchema = z.object({
   learningPoints: z.array(learningPointSchema),
 });
 
+export type GeneratedKit = z.infer<typeof studyKitSchema>;
+export type SummarySection = GeneratedKit["summary"]["sections"][number];
+export type ConfusedTerms = z.infer<typeof confusedTermSchema>;
+
+/** The summary as saved: generated fields, plus the detail level and fields older kits used. */
+export type Summary = GeneratedKit["summary"] & {
+  detailLevel?: DetailLevel;
+  /** Kits made before the TL;DR format: 3-5 overview paragraphs. */
+  overview?: string;
+  /** Kits made before the TL;DR format: key takeaways. */
+  keyPoints?: string[];
+};
+
+export type StudyKit = Omit<GeneratedKit, "summary"> & { summary: Summary };
+
 /** Upper limits, enforced after generation by normaliseKit. */
 export const KIT_LIMITS = {
-  keyPoints: 15,
-  keyTerms: 20,
   sections: 10,
+  bullets: 10,
+  confusedTerms: 6,
+  memoryTricks: 3,
+  keyTerms: 20,
   flashcards: 25,
   quiz: 20,
   learningPoints: 10,
@@ -96,22 +120,42 @@ export function normaliseLearningPoints<T extends { learningPoints: LearningPoin
   return { ...kit, learningPoints };
 }
 
+const filled = (s: string) => s.trim().length > 0;
+
+/** Normalises a process flow to "A → B → C", or "" if it isn't a sequence. */
+function cleanFlow(flow: string) {
+  const steps = flow
+    .split(/\s*(?:→|->|=>|⟶)\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return steps.length >= 2 ? steps.join(" → ") : "";
+}
+
 /**
  * Cleans up a freshly generated kit: trims every list to KIT_LIMITS, drops
- * malformed quiz questions and empty items, and gives cards and questions
- * fresh unique ids.
+ * malformed quiz questions and empty items, gives cards and questions fresh
+ * unique ids, and records the detail level it was made at.
  */
-export function normaliseKit(kit: StudyKit): StudyKit {
-  const filled = (s: string) => s.trim().length > 0;
+export function normaliseKit(kit: GeneratedKit, detailLevel: DetailLevel): StudyKit {
+  const { summary } = kit;
   return normaliseLearningPoints({
     ...kit,
     summary: {
-      ...kit.summary,
-      sections: kit.summary.sections
-        .filter((s) => filled(s.heading) && filled(s.content))
+      tldr: summary.tldr.trim(),
+      detailLevel,
+      sections: summary.sections
+        .map((s) => ({
+          heading: s.heading.trim(),
+          bullets: s.bullets.filter(filled).slice(0, KIT_LIMITS.bullets),
+          processFlow: cleanFlow(s.processFlow ?? ""),
+        }))
+        .filter((s) => filled(s.heading) && (s.bullets.length > 0 || s.processFlow))
         .slice(0, KIT_LIMITS.sections),
-      keyPoints: kit.summary.keyPoints.filter(filled).slice(0, KIT_LIMITS.keyPoints),
-      keyTerms: kit.summary.keyTerms
+      confusedTerms: summary.confusedTerms
+        .filter((c) => filled(c.termA) && filled(c.termB) && filled(c.difference))
+        .slice(0, KIT_LIMITS.confusedTerms),
+      memoryTricks: summary.memoryTricks.filter(filled).slice(0, KIT_LIMITS.memoryTricks),
+      keyTerms: summary.keyTerms
         .filter((t) => filled(t.term) && filled(t.definition))
         .slice(0, KIT_LIMITS.keyTerms),
     },
@@ -127,12 +171,32 @@ export function normaliseKit(kit: StudyKit): StudyKit {
 }
 
 /**
- * Validates kits loaded from an imported file. Kits made before learning
- * points, summary sections or worked examples existed lack them, so those
- * default to empty.
+ * Validates kits from outside the app's own fresh generations: imported files,
+ * shared links and the server cache. Accepts the current summary format and
+ * the older one (overview paragraphs, sections with `content`, key points);
+ * run the result through upgradeStoredKit.
  */
-export const storedKitSchema = studyKitSchema.extend({
-  summary: summarySchema.extend({ sections: summarySectionsSchema.default([]) }),
+export const storedKitSchema = z.object({
+  title: z.string(),
+  summary: z.object({
+    tldr: z.string().default(""),
+    detailLevel: z.enum(DETAIL_LEVELS).optional(),
+    overview: z.string().optional(),
+    keyPoints: z.array(z.string()).optional(),
+    sections: z
+      .array(
+        z.object({
+          heading: z.string(),
+          bullets: z.array(z.string()).optional(),
+          content: z.string().optional(),
+          processFlow: z.string().optional(),
+        }),
+      )
+      .default([]),
+    confusedTerms: z.array(confusedTermSchema).default([]),
+    memoryTricks: z.array(z.string()).default([]),
+    keyTerms: z.array(keyTermSchema).default([]),
+  }),
   flashcards: z.array(flashcardSchema).min(1),
   quiz: z
     .array(
@@ -147,24 +211,53 @@ export const storedKitSchema = studyKitSchema.extend({
     .default([]),
 });
 
-/** Fills in fields that older saved kits don't have (no validation). */
-export function upgradeStoredKit(kit: StudyKit): StudyKit {
-  const summary = kit.summary ?? { overview: "", sections: [], keyPoints: [], keyTerms: [] };
+/** Splits blank-line-separated paragraphs. */
+function paragraphs(text: string) {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+const list = <T,>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
+
+type LooseSection = { heading?: string; bullets?: string[]; content?: string; processFlow?: string };
+type LooseKit = Omit<StudyKit, "summary" | "learningPoints"> & {
+  summary?: Partial<Omit<Summary, "sections">> & { sections?: LooseSection[] };
+  learningPoints?: (Omit<LearningPoint, "example"> & { example?: string })[];
+};
+
+/**
+ * Brings a saved kit up to the current shape without validating it: older
+ * kits lack learning points, worked examples and the TL;DR summary format
+ * (their section paragraphs become bullets; overview and key points are kept).
+ */
+export function upgradeStoredKit(kit: LooseKit): StudyKit {
+  const summary = kit.summary ?? {};
   return {
     ...kit,
-    summary: { ...summary, sections: Array.isArray(summary.sections) ? summary.sections : [] },
-    learningPoints: Array.isArray(kit.learningPoints)
-      ? kit.learningPoints.map((lp) => ({
-          ...lp,
-          example: typeof lp.example === "string" ? lp.example : "",
-        }))
-      : [],
+    summary: {
+      ...summary,
+      tldr: typeof summary.tldr === "string" ? summary.tldr : "",
+      sections: list(summary.sections).map((s) => ({
+        heading: s.heading ?? "",
+        bullets: Array.isArray(s.bullets) ? s.bullets : paragraphs(s.content ?? ""),
+        processFlow: typeof s.processFlow === "string" ? s.processFlow : "",
+      })),
+      confusedTerms: list(summary.confusedTerms),
+      memoryTricks: list(summary.memoryTricks),
+      keyTerms: list(summary.keyTerms),
+    },
+    learningPoints: list(kit.learningPoints).map((lp) => ({
+      ...lp,
+      example: typeof lp.example === "string" ? lp.example : "",
+    })),
   };
 }
-export type StudyKit = z.infer<typeof studyKitSchema>;
+
 export type Flashcard = StudyKit["flashcards"][number];
 export type QuizQuestion = StudyKit["quiz"][number];
-export type LearningPoint = StudyKit["learningPoints"][number];
+export type LearningPoint = z.infer<typeof learningPointSchema>;
 export type MiniQuestion = LearningPoint["miniQuiz"][number];
 
 /** A file the browser has already uploaded to the Gemini Files API. */
@@ -189,9 +282,6 @@ export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 export const MAX_FILES = 10;
 
-/** How much the kit covers: Cram (quick) or Standard (detailed). */
-export const DETAIL_LEVELS = ["cram", "standard"] as const;
-export type DetailLevel = (typeof DETAIL_LEVELS)[number];
 
 /** Longest text a student can paste. */
 export const MAX_PASTE_CHARS = 15_000;

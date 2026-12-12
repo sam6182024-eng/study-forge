@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Award,
   CalendarCheck,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +19,8 @@ import {
   describeDays,
   dueCards,
   intervalFor,
+  isMastered,
+  MASTERED_BOX,
   nextDueDay,
   shortDays,
   useToday,
@@ -47,7 +50,8 @@ export function FlashcardsTab({ saved }: { saved: SavedKit }) {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="flex rounded-lg border border-line bg-bg/60 p-1 text-sm sm:w-fit">
+      <MasteryMeter saved={saved} dueCount={due.length} />
+      <div className="mt-4 flex rounded-lg border border-line bg-bg/60 p-1 text-sm sm:w-fit">
         {options.map((opt) => (
           <button
             key={opt.value}
@@ -82,6 +86,43 @@ export function FlashcardsTab({ saved }: { saved: SavedKit }) {
           emptyReview={mode === "review"}
         />
       )}
+    </div>
+  );
+}
+
+/** Live "14 / 20 Mastered" counter; updates as cards are rated or flagged. */
+function MasteryMeter({ saved, dueCount }: { saved: SavedKit; dueCount: number }) {
+  const cards = saved.kit.flashcards;
+  const mastered = cards.filter((c) => isMastered(c.id, saved.srs, saved.review)).length;
+  const flagged = cards.filter((c) => saved.review.includes(c.id)).length;
+  const pct = cards.length ? (mastered / cards.length) * 100 : 0;
+  return (
+    <div
+      className="rounded-xl border border-line bg-bg/50 px-4 py-3"
+      title={`A card is mastered once it reaches box ${MASTERED_BOX} (two Good ratings or one Easy) and isn't flagged for review.`}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="flex items-center gap-2 text-sm font-medium" aria-live="polite">
+          <Award className={`size-4 ${mastered === cards.length && cards.length > 0 ? "text-good" : "text-accent"}`} />
+          <span className="tabular-nums">
+            {mastered} / {cards.length}
+          </span>{" "}
+          Mastered
+        </p>
+        <p className="text-xs tabular-nums text-muted">
+          {dueCount} due · {flagged} in review pile
+        </p>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Flashcards mastered"
+        aria-valuemin={0}
+        aria-valuemax={cards.length}
+        aria-valuenow={mastered}
+        className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"
+      >
+        <div className="h-full rounded-full bg-good transition-all duration-500" style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }
@@ -257,13 +298,14 @@ function DueSession({
 
 /* ---------------- browse: all cards or flagged ones ---------------- */
 
-function BrowseDeck({
+/** Flip through a deck. Without a kitId (a shared, read-only kit) cards can't be flagged. */
+export function BrowseDeck({
   kitId,
   deck,
   review,
   emptyReview,
 }: {
-  kitId: string;
+  kitId: string | null;
   deck: Flashcard[];
   review: string[];
   emptyReview: boolean;
@@ -350,7 +392,7 @@ function BrowseDeck({
           >
             <RotateCcw className="size-4" />
           </button>
-          <FlagButton kitId={kitId} cardId={card.id} flagged={review.includes(card.id)} />
+          {kitId && <FlagButton kitId={kitId} cardId={card.id} flagged={review.includes(card.id)} />}
         </div>
         <button
           onClick={() => go(1)}

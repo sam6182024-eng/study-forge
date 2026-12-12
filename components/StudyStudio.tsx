@@ -261,6 +261,17 @@ export function StudyStudio() {
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   useEffect(() => initFake429FromUrl(), []);
 
+  // "Save to my kits" on a shared link lands here with ?open=<id>.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const open = url.searchParams.get("open");
+    if (!open) return;
+    url.searchParams.delete("open");
+    window.history.replaceState(null, "", url);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL after hydration
+    setActiveId(open);
+  }, []);
+
   // Clean up kept uploads if the tab closes mid-retry.
   const dropRef = useRef(dropUploads);
   useEffect(() => {
@@ -302,9 +313,9 @@ export function StudyStudio() {
       <main
         className={`mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${
           landing ? "pt-2 pb-6" : "py-6"
-        }`}
+        } print:block print:max-w-none print:p-0`}
       >
-        <aside className="lg:sticky lg:top-22">
+        <aside className="lg:sticky lg:top-22 print:hidden">
           <InputCard
             mode={mode}
             onModeChange={setMode}

@@ -36,8 +36,8 @@ export function Workspace({ saved }: { saved: SavedKit }) {
   ).length;
 
   return (
-    <section className="rounded-2xl border border-line bg-surface">
-      <div className="border-b border-line px-5 pt-5 sm:px-7">
+    <section className="rounded-2xl border border-line bg-surface print:rounded-none print:border-0 print:bg-transparent">
+      <div className="border-b border-line px-5 pt-5 sm:px-7 print:border-0 print:p-0">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1 basis-64">
             <p className="truncate text-xs text-muted">
@@ -48,11 +48,13 @@ export function Workspace({ saved }: { saved: SavedKit }) {
               })}
               {percent != null && <span className="tabular-nums"> · Last exam {percent}%</span>}
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight"><FormattedText text={kit.title} /></h1>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight print:mt-0 print:text-[15pt]"><FormattedText text={kit.title} /></h1>
           </div>
-          <ExportButtons saved={saved} />
+          <div className="print:hidden">
+            <ExportButtons saved={saved} />
+          </div>
         </div>
-        <div role="tablist" className="-mx-1 mt-5 -mb-px flex gap-1 overflow-x-auto px-1 pb-px">
+        <div role="tablist" className="-mx-1 mt-5 -mb-px flex gap-1 overflow-x-auto px-1 pb-px print:hidden">
           {TABS.map(({ id, label, icon: Icon }) => {
             const count =
               id === "flashcards"
@@ -88,12 +90,12 @@ export function Workspace({ saved }: { saved: SavedKit }) {
           })}
         </div>
       </div>
-      <div role="tabpanel" className="p-5 sm:p-7">
+      <div role="tabpanel" className="p-5 sm:p-7 print:p-0 print:pt-2">
         {tab === "summary" && <SummaryTab summary={kit.summary} />}
         {tab === "flashcards" && (
           <FlashcardsTab saved={saved} />
         )}
-        {tab === "quiz" && <QuizTab kitId={saved.id} questions={kit.quiz} />}
+        {tab === "quiz" && <QuizTab key={saved.id} kitId={saved.id} questions={kit.quiz} />}
         {tab === "mastery" && <MasteryTab saved={saved} />}
         {tab === "review" && <ReviewTab saved={saved} />}
       </div>

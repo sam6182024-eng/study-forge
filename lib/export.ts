@@ -1,4 +1,4 @@
-import { normaliseLearningPoints, storedKitSchema, type StudyKit } from "./schema";
+import { normaliseLearningPoints, storedKitSchema, upgradeStoredKit, type StudyKit } from "./schema";
 
 /** A filesystem-safe file name based on the deck title. */
 export function fileNameFor(title: string, suffix: string) {
@@ -52,7 +52,7 @@ export function parseImportedKit(text: string): StudyKit {
     throw new Error(`Not a valid StudyForge kit (${where}: ${issue.message}).`);
   }
 
-  const kit = result.data;
+  const kit = upgradeStoredKit(result.data);
   const bad = kit.quiz.findIndex((q) => q.correctIndex >= q.options.length);
   if (bad !== -1) {
     throw new Error(

@@ -141,3 +141,17 @@ function subscribeToday(listener: () => void) {
 export function useToday() {
   return useSyncExternalStore(subscribeToday, readToday, () => "");
 }
+
+/**
+ * A card counts as mastered once it has climbed to box 2 or higher (two
+ * "Good" ratings, or one "Easy") and isn't flagged in the review pile.
+ */
+export const MASTERED_BOX = 2;
+
+export function isMastered(
+  cardId: string,
+  srs: Record<string, CardSchedule> | undefined,
+  reviewPile: string[],
+) {
+  return (srs?.[cardId]?.box ?? 0) >= MASTERED_BOX && !reviewPile.includes(cardId);
+}
