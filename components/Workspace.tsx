@@ -16,12 +16,12 @@ import { AskPanel, useAsk, type AskOptions } from "./AskPanel";
 import type { QuizQuestion, SummarySection } from "@/lib/schema";
 
 const TABS = [
-  { id: "summary", label: "Summary", icon: BookOpen },
-  { id: "flashcards", label: "Flashcards", icon: Layers },
-  { id: "quiz", label: "Quiz", icon: ListChecks },
-  { id: "ask", label: "Ask", icon: MessageCircleQuestion },
-  { id: "mastery", label: "Mastery", icon: Target },
-  { id: "review", label: "Review", icon: RotateCcw },
+  { id: "summary", label: "Summary", short: "Summary", icon: BookOpen },
+  { id: "flashcards", label: "Flashcards", short: "Cards", icon: Layers },
+  { id: "quiz", label: "Quiz", short: "Quiz", icon: ListChecks },
+  { id: "ask", label: "Ask", short: "Ask", icon: MessageCircleQuestion },
+  { id: "mastery", label: "Mastery", short: "Mastery", icon: Target },
+  { id: "review", label: "Review", short: "Review", icon: RotateCcw },
 ] as const;
 
 export type TabId = (typeof TABS)[number]["id"];
@@ -83,8 +83,11 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
             <ExportButtons saved={saved} />
           </div>
         </div>
-        <div role="tablist" className="-mx-1 mt-5 -mb-px flex gap-1 overflow-x-auto px-1 pb-px print:hidden">
-          {TABS.map(({ id, label, icon: Icon }) => {
+        <div
+          role="tablist"
+          className="-mx-2 mt-4 -mb-px grid grid-cols-6 sm:mx-[-0.25rem] sm:mt-5 sm:flex sm:gap-1 sm:overflow-x-auto sm:px-1 sm:pb-px print:hidden"
+        >
+          {TABS.map(({ id, label, short, icon: Icon }) => {
             const count =
               id === "flashcards"
                 ? dueCount > 0
@@ -101,22 +104,29 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
                     : id === "mastery" && kit.learningPoints.length > 0
                       ? `${masteredCount}/${kit.learningPoints.length}`
                       : null;
+            // On phones there's no room for counts: a dot marks tabs with something waiting.
+            const waiting = (id === "flashcards" && dueCount > 0) || (id === "review" && reviewCount > 0);
             return (
               <button
                 key={id}
                 role="tab"
                 aria-selected={tab === id}
+                aria-label={count !== null ? `${label} (${count})` : label}
                 onClick={() => setTab(id)}
-                className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 text-sm whitespace-nowrap transition ${
+                className={`-mb-px flex min-w-0 shrink-0 flex-col items-center gap-1 border-b-2 px-0.5 pt-1 pb-2 text-[11px] whitespace-nowrap transition sm:flex-row sm:gap-2 sm:px-3 sm:pt-0 sm:pb-3 sm:text-sm ${
                   tab === id
                     ? "border-accent font-medium text-ink"
                     : "border-transparent text-muted hover:text-ink"
                 }`}
               >
-                <Icon className="size-4" />
-                {label}
+                <span className="relative">
+                  <Icon className="size-5 sm:size-4" />
+                  {waiting && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent sm:hidden" />}
+                </span>
+                <span className="sm:hidden">{short}</span>
+                <span className="hidden sm:inline">{label}</span>
                 {count !== null && (
-                  <span className="rounded-full bg-surface-2 px-1.5 text-xs text-muted">{count}</span>
+                  <span className="hidden rounded-full bg-surface-2 px-1.5 text-xs text-muted sm:inline">{count}</span>
                 )}
               </button>
             );

@@ -138,6 +138,8 @@ export function StudyStudio() {
     setError(null);
     setPreview(null);
     setIsLoading(true);
+    // On phones the form is hidden while generating, so bring the progress into view.
+    if (window.matchMedia("(max-width: 1023px)").matches) window.scrollTo({ top: 0 });
     const userKey = getUserKey();
     // Uploads made with a different key live in another Google project.
     if (kept.current && kept.current.userKey !== userKey) dropUploads();
@@ -266,6 +268,7 @@ export function StudyStudio() {
     if (retryWait || fallback) cancel(true);
     setActiveId(id);
     setView((v) => ({ tab, n: v.n + 1 }));
+    window.scrollTo({ top: 0 });
     setError(null);
   }
 
@@ -326,7 +329,8 @@ export function StudyStudio() {
           landing ? "pt-2 pb-6" : "py-6"
         } print:block print:max-w-none print:p-0`}
       >
-        <aside className="lg:sticky lg:top-22 print:hidden">
+        {/* On phones the form would push the kit below the fold: show it only on the home screen. */}
+        <aside className={`lg:sticky lg:top-22 print:hidden ${landing ? "" : "max-lg:hidden"}`}>
           <InputCard
             mode={mode}
             onModeChange={setMode}
@@ -397,7 +401,8 @@ export function StudyStudio() {
           )}
         </aside>
 
-        <div className="min-w-0">
+        {/* Returning students on phones see what's due before the form. */}
+        <div className={`min-w-0 ${landing && history.length > 0 ? "max-lg:order-first" : ""}`}>
           {retryWait ? (
             <RateLimitCountdown
               secondsLeft={secondsLeft}
@@ -503,7 +508,7 @@ function EmptyState({ onTrySample }: { onTrySample: () => void }) {
       </div>
       <button
         onClick={onTrySample}
-        className="mt-6 text-sm text-accent underline underline-offset-4 hover:opacity-80"
+        className="mt-4 px-2 py-2.5 text-sm text-accent underline underline-offset-4 hover:opacity-80"
       >
         Not ready to upload? Explore the sample kit
       </button>

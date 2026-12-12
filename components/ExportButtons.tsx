@@ -29,15 +29,15 @@ export function ExportButtons({ saved }: { saved: SavedKit }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1.5">
-      <div className="flex flex-wrap items-start justify-end gap-2">
+    <div className="flex flex-col items-start gap-1.5 sm:items-end">
+      <div className="flex flex-wrap items-start gap-2 sm:justify-end">
         <ShareButton kit={saved.kit} className={BUTTON} />
         <button
           onClick={() => exportKitJson(saved.kit)}
           title="Download this kit as a JSON backup"
           className={BUTTON}
         >
-          <FileBraces className="size-4" /> Export JSON
+          <FileBraces className="size-4" /> <span className="hidden sm:inline">Export</span> JSON
         </button>
         <button
           onClick={exportPdf}
@@ -46,7 +46,7 @@ export function ExportButtons({ saved }: { saved: SavedKit }) {
           className={BUTTON}
         >
           {busy ? <LoaderCircle className="size-4 animate-spin" /> : <FileDown className="size-4" />}
-          Export PDF
+          <span className="hidden sm:inline">Export</span> PDF
         </button>
       </div>
       {error && (

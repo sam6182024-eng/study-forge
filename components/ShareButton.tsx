@@ -40,7 +40,7 @@ export function ShareButton({ kit, className }: { kit: StudyKit; className: stri
   }
 
   return (
-    <div className="flex flex-col items-end gap-1.5">
+    <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <button
         onClick={share}
         disabled={state.kind === "busy"}
@@ -54,7 +54,13 @@ export function ShareButton({ kit, className }: { kit: StudyKit; className: stri
         ) : (
           <Share2 className="size-4" />
         )}
-        {state.kind === "done" && state.copied ? "Link copied" : "Share Kit"}
+        {state.kind === "done" && state.copied ? (
+          "Link copied"
+        ) : (
+          <span>
+            Share<span className="hidden sm:inline"> Kit</span>
+          </span>
+        )}
       </button>
       {state.kind === "done" && (
         <input
@@ -62,7 +68,7 @@ export function ShareButton({ kit, className }: { kit: StudyKit; className: stri
           value={state.url}
           aria-label="Share link"
           onFocus={(e) => e.currentTarget.select()}
-          className="w-64 rounded-md border border-line bg-bg/60 px-2 py-1 text-xs text-muted"
+          className="w-64 max-w-[calc(100vw-4rem)] rounded-md border border-line bg-bg/60 px-2 py-1 text-xs text-muted"
         />
       )}
       {state.kind === "error" && (

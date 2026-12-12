@@ -109,18 +109,18 @@ export function TodayPanel({
                   </p>
                 )}
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0">
                 {due + fresh > 0 && (
                   <button
                     onClick={() => onOpen(saved.id, "flashcards")}
-                    className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90"
+                    className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg [&_svg]:shrink-0 bg-accent px-2 py-2 text-sm font-medium sm:px-3 text-accent-ink transition hover:opacity-90"
                   >
                     <Layers className="size-4" /> Review cards
                   </button>
                 )}
                 <button
                   onClick={() => onOpen(saved.id, "quiz")}
-                  className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+                  className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg [&_svg]:shrink-0 only:col-span-2 border border-line bg-surface px-2 py-2 sm:px-3 text-sm transition hover:bg-surface-2"
                 >
                   <ListChecks className="size-4" /> {scores.length > 0 ? "Practice exam" : "Take exam"}
                 </button>
@@ -136,8 +136,8 @@ export function TodayPanel({
       )}
 
       <p className="mt-5 text-xs text-muted">
-        New notes? Add them on the left.{" "}
-        <button onClick={onTrySample} className="text-accent underline underline-offset-2 hover:opacity-80">
+        New notes? Add them <span className="lg:hidden">below</span><span className="max-lg:hidden">on the left</span>.{" "}
+        <button onClick={onTrySample} className="-my-2 py-2 text-accent underline underline-offset-2 hover:opacity-80">
           Or explore the sample kit
         </button>
       </p>

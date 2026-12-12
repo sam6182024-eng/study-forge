@@ -144,8 +144,9 @@ export function TopicBreakdown({ topics }: { topics: Record<string, TopicScore> 
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-muted">
                   {weak && (
-                    <span className="mr-2 inline-flex items-center gap-1 text-ink">
-                      <CircleAlert className="size-3.5 text-warn" /> Review this
+                    <span className="mr-2 inline-flex items-center gap-1 align-[-2px] text-ink" title="Review this">
+                      <CircleAlert className="size-3.5 text-warn" aria-label="Review this" />{" "}
+                      <span className="hidden sm:inline">Review this</span>
                     </span>
                   )}
                   {r.correct}/{r.total} · {r.pct}%

@@ -140,7 +140,7 @@ export function SummaryTab({
                       <button
                         onClick={() => onExplain({ heading, bullets, processFlow })}
                         title="Ask StudyForge to explain this section more simply, using your notes"
-                        className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted transition hover:bg-accent-soft hover:text-ink print:hidden"
+                        className="-my-1 flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs text-muted transition hover:bg-accent-soft hover:text-ink print:hidden"
                       >
                         <MessageCircleQuestion className="size-3.5" /> Explain
                       </button>

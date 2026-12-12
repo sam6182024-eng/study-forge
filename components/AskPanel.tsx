@@ -314,7 +314,7 @@ export function AskPanel({ saved, asker }: { saved: SavedKit; asker: Asker }) {
                 submit(draft);
               }
             }}
-            placeholder="Ask anything about this kit, e.g. “Why does this step come first?”"
+            placeholder="Ask anything about this kit…"
             className="min-h-11 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none"
           />
           <button

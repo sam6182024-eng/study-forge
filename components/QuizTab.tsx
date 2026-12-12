@@ -242,7 +242,7 @@ export function QuizTab({
                     {!ok && onExplain && (
                       <button
                         onClick={() => onExplain(item, answers[item.id])}
-                        className="mt-2 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs transition hover:bg-surface-2"
+                        className="mt-2 flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs transition hover:bg-surface-2"
                       >
                         <MessageCircleQuestion className="size-3.5" /> Explain more
                       </button>
@@ -351,7 +351,7 @@ export function QuizTab({
               {onExplain && (
                 <button
                   onClick={() => onExplain(q, selected)}
-                  className="mt-3 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs transition hover:bg-surface-2"
+                  className="mt-3 flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs transition hover:bg-surface-2"
                 >
                   <MessageCircleQuestion className="size-3.5" /> Still confused? Explain more
                 </button>

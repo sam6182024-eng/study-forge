@@ -58,28 +58,31 @@ export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur print:hidden">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
-        <button onClick={onNew} className="flex items-center gap-2.5" aria-label="StudyForge home">
-          <span className="grid size-9 place-items-center rounded-xl bg-accent text-accent-ink">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+        <button onClick={onNew} className="flex min-w-0 items-center gap-2 sm:gap-2.5" aria-label="StudyForge home">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-ink">
             <GraduationCap className="size-5" />
           </span>
-          <span className="text-lg font-semibold tracking-tight">StudyForge</span>
+          <span className="truncate text-base font-semibold tracking-tight sm:text-lg">StudyForge</span>
         </button>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             onClick={onNew}
-            className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink sm:flex"
+            aria-label="New kit"
+            className="flex min-h-10 items-center gap-1 rounded-lg px-2 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink sm:gap-1.5 sm:px-3"
           >
-            <Plus className="size-4" /> New kit
+            <Plus className="size-4" /> <span className="sm:hidden">New</span>
+            <span className="hidden sm:inline">New kit</span>
           </button>
 
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setOpen((o) => !o)}
               aria-expanded={open}
+              aria-label={`History, ${history.length} saved kit${history.length === 1 ? "" : "s"}`}
               aria-haspopup="menu"
-              className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+              className="flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-sm transition hover:bg-surface-2 sm:gap-2 sm:px-3"
             >
               <History className="size-4 text-muted" />
               <span className="hidden sm:inline">History</span>
@@ -88,13 +91,13 @@ export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
                   {history.length}
                 </span>
               )}
-              <ChevronDown className={`size-4 text-muted transition ${open ? "rotate-180" : ""}`} />
+              <ChevronDown className={`hidden size-4 text-muted transition sm:block ${open ? "rotate-180" : ""}`} />
             </button>
 
             {open && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-line bg-surface shadow-lg shadow-black/5"
+                className="absolute right-0 mt-2 w-80 overflow-hidden max-sm:fixed max-sm:inset-x-4 max-sm:top-16 max-sm:w-auto rounded-xl border border-line bg-surface shadow-lg shadow-black/5"
               >
                 <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
                   <span className="text-xs font-medium uppercase tracking-wider text-muted">
@@ -105,7 +108,7 @@ export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
                       onClick={() => {
                         if (confirm("Delete all saved study kits?")) clearHistory();
                       }}
-                      className="text-xs text-muted hover:text-bad"
+                      className="-my-2 px-1 py-2 text-xs text-muted hover:text-bad"
                     >
                       Clear all
                     </button>
