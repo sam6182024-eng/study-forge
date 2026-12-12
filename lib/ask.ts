@@ -1,8 +1,8 @@
 import type { StudyKit } from "./schema";
 import { ApiError, errorFrom, headers } from "./upload";
-import { ASK_STREAM_TYPE, type AskStreamEvent } from "./ask-events";
+import { ASK_STREAM_TYPE, type AskMode, type AskStreamEvent } from "./ask-events";
 
-export type AskRequest = { kit: StudyKit; question: string; focus?: string };
+export type AskRequest = { kit: StudyKit; question: string; focus?: string; mode?: AskMode };
 
 /**
  * Asks a question about a kit. `onText` gets the whole answer so far each

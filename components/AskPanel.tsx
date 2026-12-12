@@ -1,23 +1,24 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { LoaderCircle, MessageCircleQuestion, RotateCw, Send, Sparkles, Trash2 } from "lucide-react";
+import { BookOpenCheck, Globe, LoaderCircle, MessageCircleQuestion, RotateCw, Send, Sparkles, Trash2 } from "lucide-react";
 import { clearAnswers, recordAnswer, type SavedKit } from "@/lib/store";
 import { askKit } from "@/lib/ask";
-import { MAX_QUESTION_CHARS } from "@/lib/ask-events";
+import { MAX_QUESTION_CHARS, notesFallShort, type AskMode } from "@/lib/ask-events";
 import { ApiError } from "@/lib/upload";
 import { getUserKey } from "@/lib/user-key";
 import { weakTopics } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
 
 /** Extra context for a question asked from an "Explain" button. */
-export type AskOptions = { about?: string; focus?: string };
+export type AskOptions = { about?: string; focus?: string; mode?: AskMode };
 
 type Pending = {
   id: string;
   question: string;
   about?: string;
   focus?: string;
+  mode?: AskMode;
   text: string;
   busy: boolean;
   error?: string;
@@ -38,11 +39,19 @@ export function useAsk(saved: SavedKit) {
       setPending((p) => (p && p.id === entry.id ? { ...p, ...patch } : p));
     try {
       const answer = await askKit(
-        { kit: saved.kit, question, focus: options.focus },
+        { kit: saved.kit, question, focus: options.focus, mode: options.mode ?? "notes" },
         (text) => update({ text }),
         getUserKey(),
       );
-      recordAnswer(saved.id, { id: entry.id, question, about: options.about, answer, askedAt: Date.now() });
+      recordAnswer(saved.id, {
+        id: entry.id,
+        question,
+        about: options.about,
+        focus: options.focus,
+        source: options.mode ?? "notes",
+        answer,
+        askedAt: Date.now(),
+      });
       setPending((p) => (p && p.id === entry.id ? null : p));
     } catch (e) {
       const message =
@@ -100,6 +109,36 @@ function AnswerText({ text }: { text: string }) {
   );
 }
 
+/** Where an answer came from: the student's notes, or general knowledge they asked for. */
+function SourceBadge({ source, answer = "" }: { source: AskMode; answer?: string }) {
+  // A reply that is only "your notes don't cover this" didn't come from the notes; it checked them.
+  const onlyChecked = /^\s*your notes don['’]t cover/i.test(answer);
+  return source === "general" ? (
+    <div className="mb-2 rounded-lg border border-warn/40 bg-warn-soft/60 px-3 py-2 text-xs">
+      <p className="flex items-center gap-1.5 font-medium text-ink">
+        <Globe className="size-3.5 text-warn" /> General knowledge, not from your notes
+      </p>
+      <p className="mt-0.5 text-muted">AI can make mistakes. Check this with your textbook or teacher before relying on it.</p>
+    </div>
+  ) : (
+    <p className="mb-1.5 flex items-center gap-1.5 text-xs text-muted">
+      <BookOpenCheck className="size-3.5 text-good" /> {onlyChecked ? "Checked your notes" : "From your notes"}
+    </p>
+  );
+}
+
+function GeneralButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="mt-3 flex items-center gap-1.5 rounded-lg border border-warn/40 bg-surface px-3 py-1.5 text-xs transition hover:bg-warn-soft disabled:opacity-40"
+    >
+      <Globe className="size-3.5 text-warn" /> Answer from general knowledge
+    </button>
+  );
+}
+
 function QuestionBlock({ question, about }: { question: string; about?: string }) {
   return (
     <div className="rounded-xl bg-surface-2/70 px-4 py-3">
@@ -154,8 +193,8 @@ export function AskPanel({ saved, asker }: { saved: SavedKit; asker: Asker }) {
             <MessageCircleQuestion className="size-5 text-accent" /> Ask about this kit
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Answers come only from this study kit, which was made from your notes. If your notes don&apos;t cover
-            something, it will say so.
+            Answers come from this study kit, which was made from your notes. If your notes don&apos;t cover
+            something, it says so, and you can ask for a general answer instead (clearly labelled).
           </p>
         </div>
         {answers.length > 0 && !busy && (
@@ -169,23 +208,44 @@ export function AskPanel({ saved, asker }: { saved: SavedKit; asker: Asker }) {
       </div>
 
       <div className="mt-6 space-y-6">
-        {answers.map((a) => (
-          <div key={a.id} className="space-y-3">
-            <QuestionBlock question={a.question} about={a.about} />
-            <div className="px-1">
-              <AnswerText text={a.answer} />
+        {answers.map((a, i) => {
+          const source = a.source ?? "notes";
+          const next = answers[i + 1];
+          const followedUp =
+            (next?.source === "general" && next.question === a.question) ||
+            (pending?.mode === "general" && pending.question === a.question && i === answers.length - 1);
+          return (
+            <div key={a.id} className="space-y-3">
+              {/* A general follow-up repeats the question just above it: don't show it twice. */}
+              {!(source === "general" && answers[i - 1]?.question === a.question) && (
+                <QuestionBlock question={a.question} about={a.about} />
+              )}
+              <div className="px-1">
+                <SourceBadge source={source} answer={a.answer} />
+                <AnswerText text={a.answer} />
+                {source === "notes" && notesFallShort(a.answer) && !followedUp && (
+                  <GeneralButton
+                    disabled={busy}
+                    onClick={() => void asker.ask(a.question, { about: a.about, focus: a.focus, mode: "general" })}
+                  />
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {pending && (
           <div className="space-y-3" aria-live="polite">
-            <QuestionBlock question={pending.question} about={pending.about} />
+            {!(pending.mode === "general" && answers[answers.length - 1]?.question === pending.question) && (
+              <QuestionBlock question={pending.question} about={pending.about} />
+            )}
             <div className="px-1">
+              {(pending.text || pending.mode === "general") && <SourceBadge source={pending.mode ?? "notes"} answer={pending.text} />}
               {pending.text && <AnswerText text={pending.text} />}
               {pending.busy && !pending.text && (
                 <p className="flex items-center gap-2 text-sm text-muted">
-                  <LoaderCircle className="size-4 animate-spin text-accent" /> Reading your kit...
+                  <LoaderCircle className="size-4 animate-spin text-accent" />{" "}
+                  {pending.mode === "general" ? "Thinking..." : "Reading your kit..."}
                 </p>
               )}
               {pending.error && (
@@ -193,7 +253,9 @@ export function AskPanel({ saved, asker }: { saved: SavedKit; asker: Asker }) {
                   <p>{pending.error}</p>
                   <div className="mt-2 flex gap-2">
                     <button
-                      onClick={() => void asker.ask(pending.question, { about: pending.about, focus: pending.focus })}
+                      onClick={() =>
+                        void asker.ask(pending.question, { about: pending.about, focus: pending.focus, mode: pending.mode })
+                      }
                       className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs transition hover:bg-surface-2"
                     >
                       <RotateCw className="size-3.5" /> Try again

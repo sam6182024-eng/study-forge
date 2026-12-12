@@ -44,6 +44,10 @@ export type SavedAnswer = {
   question: string;
   /** What "Explain" was pressed on, shown above the question. */
   about?: string;
+  /** The part of the kit sent with an "Explain" question, reused for a general follow-up. */
+  focus?: string;
+  /** Where the answer came from. Missing = "notes" (answers saved before general answers existed). */
+  source?: "notes" | "general";
   answer: string;
   askedAt: number;
 };
