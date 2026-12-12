@@ -3,9 +3,10 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV !== "production";
 
 /**
- * Everything the app loads comes from its own origin: AI calls happen on the server, uploads go to
- * our own API, fonts are self-hosted. Inline scripts stay allowed because Next.js streams them and a
- * nonce would turn off the prerendered shell (see the Content Security Policy guide).
+ * Everything the app loads comes from its own origin, except file uploads, which the browser sends
+ * straight to Gemini's upload URL. AI calls happen on the server and fonts are self-hosted.
+ * Inline scripts stay allowed because Next.js streams them and a nonce would turn off the
+ * prerendered shell (see the Content Security Policy guide).
  * 'wasm-unsafe-eval' lets pdf.js use its WebAssembly decoders; workers come from our origin or blob:.
  */
 const csp = [
@@ -14,7 +15,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  // Uploads go from the browser straight to Gemini's resumable upload URL (see lib/upload.ts).
+  "connect-src 'self' https://generativelanguage.googleapis.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
