@@ -266,12 +266,14 @@ export function InputCard({
               {dragging ? "Drop to add" : "Drag & drop files here"}
             </p>
             <p className="mt-1 text-xs text-muted">
-              or <span className="text-accent underline underline-offset-2">browse</span> · PDF, PNG,
+              or <span className="font-medium text-accent">browse</span> · PDF, PNG,
               JPG, WEBP · up to {MAX_PAGES} pages per kit
             </p>
             <input
               ref={inputRef}
               type="file"
+              aria-label="Choose files to upload"
+              tabIndex={-1}
               multiple
               accept={ACCEPT}
               className="hidden"
