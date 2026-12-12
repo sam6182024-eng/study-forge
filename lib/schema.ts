@@ -55,6 +55,7 @@ const quizQuestionSchema = z.object({
   options: z.array(z.string()).describe("4 answer choices."),
   correctIndex: z.number().int().describe("Zero-based index of the correct option."),
   explanation: z.string().describe("1-2 sentences: why the answer is right."),
+  topic: z.string().describe("Exact heading of the summary section it tests."),
 });
 
 /** What the AI must return. */
@@ -166,8 +167,16 @@ export function normaliseKit(kit: GeneratedKit, detailLevel: DetailLevel): Study
     quiz: kit.quiz
       .filter(wellFormed)
       .slice(0, KIT_LIMITS.quiz)
-      .map((q, i) => ({ ...q, id: `q${i + 1}` })),
+      .map((q, i) => ({ ...q, id: `q${i + 1}`, topic: matchTopic(q.topic, summary.sections) })),
   });
+}
+
+/** The section heading a question's topic names (ignoring case and spacing), or "" if none. */
+function matchTopic(topic: string | undefined, sections: { heading: string }[]) {
+  const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const wanted = key(topic ?? "");
+  if (!wanted) return "";
+  return sections.find((s) => key(s.heading) === wanted)?.heading.trim() ?? "";
 }
 
 /**
@@ -203,6 +212,8 @@ export const storedKitSchema = z.object({
       quizQuestionSchema.extend({
         options: z.array(z.string()).min(2).max(6),
         correctIndex: z.number().int().min(0),
+        // Kits made before exam topics existed.
+        topic: z.string().default(""),
       }),
     )
     .min(1),
@@ -222,7 +233,8 @@ function paragraphs(text: string) {
 const list = <T,>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
 
 type LooseSection = { heading?: string; bullets?: string[]; content?: string; processFlow?: string };
-type LooseKit = Omit<StudyKit, "summary" | "learningPoints"> & {
+type LooseKit = Omit<StudyKit, "summary" | "learningPoints" | "quiz"> & {
+  quiz: (Omit<StudyKit["quiz"][number], "topic"> & { topic?: string })[];
   summary?: Partial<Omit<Summary, "sections">> & { sections?: LooseSection[] };
   learningPoints?: (Omit<LearningPoint, "example"> & { example?: string })[];
 };
@@ -248,6 +260,7 @@ export function upgradeStoredKit(kit: LooseKit): StudyKit {
       memoryTricks: list(summary.memoryTricks),
       keyTerms: list(summary.keyTerms),
     },
+    quiz: list(kit.quiz).map((q) => ({ ...q, topic: typeof q.topic === "string" ? q.topic : "" })),
     learningPoints: list(kit.learningPoints).map((lp) => ({
       ...lp,
       example: typeof lp.example === "string" ? lp.example : "",

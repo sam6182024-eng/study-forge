@@ -21,7 +21,8 @@ import { Header } from "./Header";
 import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
-import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from "./Workspace";
+import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
+import { TodayPanel } from "./TodayPanel";
 import { KitDraft } from "./KitDraft";
 import type { KitPreview } from "@/lib/kit-preview";
 
@@ -98,6 +99,8 @@ export function StudyStudio() {
   const [text, setText] = useState("");
   const [detail, setDetail] = useState<DetailLevel>("standard");
   const [activeId, setActiveId] = useState<string | null>(null);
+  /** The tab a kit opens on; `n` changes on every open so the workspace starts fresh. */
+  const [view, setView] = useState<{ tab: TabId; n: number }>({ tab: "summary", n: 0 });
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState<string>(LOADING_STEPS[0]);
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
@@ -183,6 +186,7 @@ export function StudyStudio() {
       autoRetries.current = 0;
       const entry = saveKit(result.kit, names);
       setActiveId(entry.id);
+      setView((v) => ({ tab: "summary", n: v.n + 1 }));
       if (mode === "text") {
         setText("");
       } else {
@@ -258,9 +262,10 @@ export function StudyStudio() {
   }
 
   /** Opening another kit while a retry is pending or the key panel is up ends that generation. */
-  function showKit(id: string | null) {
+  function showKit(id: string | null, tab: TabId = "summary") {
     if (retryWait || fallback) cancel(true);
     setActiveId(id);
+    setView((v) => ({ tab, n: v.n + 1 }));
     setError(null);
   }
 
@@ -436,7 +441,9 @@ export function StudyStudio() {
           ) : isLoading ? (
             <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
           ) : active ? (
-            <Workspace key={active.id} saved={active} />
+            <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} />
+          ) : history.length > 0 ? (
+            <TodayPanel history={history} onOpen={showKit} onTrySample={trySample} />
           ) : (
             <EmptyState onTrySample={trySample} />
           )}

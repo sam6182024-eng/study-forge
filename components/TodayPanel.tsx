@@ -1,0 +1,146 @@
+"use client";
+
+import { CalendarCheck, Flame, Layers, ListChecks } from "lucide-react";
+import { useStudyDays, type SavedKit } from "@/lib/store";
+import { daysBetween, describeDays, nextDueDay, useToday } from "@/lib/srs";
+import { cardCounts, examScores, studyStreak, weakTopics } from "@/lib/insights";
+import { FormattedText } from "./FormattedText";
+import { TrendNote } from "./ExamProgress";
+import type { TabId } from "./Workspace";
+
+const SHOWN = 5;
+
+function StreakBadge({ streak, studiedToday }: { streak: number; studiedToday: boolean }) {
+  const label =
+    streak === 0
+      ? "Start a streak today"
+      : studiedToday
+        ? `${streak}-day streak`
+        : `${streak}-day streak · study today to keep it`;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+        studiedToday ? "border-warn/40 bg-warn-soft text-ink" : "border-line text-muted"
+      }`}
+    >
+      <Flame className={`size-3.5 ${streak > 0 ? "text-warn" : ""}`} /> {label}
+    </span>
+  );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Home screen for returning students: what's due today, streak, and weak topics per kit. */
+export function TodayPanel({
+  history,
+  onOpen,
+  onTrySample,
+}: {
+  history: SavedKit[];
+  onOpen: (id: string, tab: TabId) => void;
+  onTrySample: () => void;
+}) {
+  const today = useToday();
+  const { streak, studiedToday } = studyStreak(useStudyDays(), today);
+
+  const kits = history.map((saved) => {
+    const { due, fresh } = cardCounts(saved, today);
+    return { saved, due, fresh, scores: examScores(saved), weak: weakTopics(saved, 2) };
+  });
+  const todo = kits
+    .filter((k) => k.due + k.fresh > 0 || k.weak.length > 0)
+    .sort((a, b) => b.due - a.due || b.weak.length - a.weak.length || b.fresh - a.fresh);
+  const totalDue = kits.reduce((n, k) => n + k.due, 0);
+  const totalFresh = kits.reduce((n, k) => n + k.fresh, 0);
+
+  let nextDue: string | null = null;
+  for (const { saved } of kits) {
+    const day = nextDueDay(saved.kit.flashcards, saved.srs, today);
+    if (day && (!nextDue || day < nextDue)) nextDue = day;
+  }
+
+  const headline =
+    totalDue + totalFresh === 0
+      ? `All caught up.${nextDue ? ` Your next cards are due ${describeDays(daysBetween(today, nextDue))}.` : ""}`
+      : [totalDue && `${plural(totalDue, "card")} to review`, totalFresh && `${totalFresh} new`]
+          .filter(Boolean)
+          .join(" and ") + ` across ${plural(todo.filter((k) => k.due + k.fresh > 0).length, "kit")}`;
+
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <CalendarCheck className="size-5 text-accent" /> Today&apos;s study
+          </h2>
+          <p className="mt-1 text-sm text-muted">{today ? headline : " "}</p>
+        </div>
+        {today && <StreakBadge streak={streak} studiedToday={studiedToday} />}
+      </div>
+
+      {todo.length > 0 && (
+        <ul className="mt-5 divide-y divide-line rounded-xl border border-line">
+          {todo.slice(0, SHOWN).map(({ saved, due, fresh, scores, weak }) => (
+            <li key={saved.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="truncate font-medium">
+                  <FormattedText text={saved.kit.title} />
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                  {due + fresh > 0 && (
+                    <span className="tabular-nums">
+                      {[due && `${due} due`, fresh && `${fresh} new`].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                  {scores.length > 0 && (
+                    <span className="tabular-nums">Last exam {scores[scores.length - 1]}%</span>
+                  )}
+                  <TrendNote scores={scores} />
+                </p>
+                {weak.length > 0 && (
+                  <p className="mt-1.5 truncate text-xs">
+                    <span className="text-muted">Weak: </span>
+                    {weak.map((w, i) => (
+                      <span key={w.name}>
+                        {i > 0 && ", "}
+                        <FormattedText text={w.name} /> <span className="text-muted tabular-nums">({w.percent}%)</span>
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-2">
+                {due + fresh > 0 && (
+                  <button
+                    onClick={() => onOpen(saved.id, "flashcards")}
+                    className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90"
+                  >
+                    <Layers className="size-4" /> Review cards
+                  </button>
+                )}
+                <button
+                  onClick={() => onOpen(saved.id, "quiz")}
+                  className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+                >
+                  <ListChecks className="size-4" /> {scores.length > 0 ? "Practice exam" : "Take exam"}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {todo.length > SHOWN && (
+        <p className="mt-2 text-xs text-muted">
+          And {plural(todo.length - SHOWN, "more kit")} with cards due: open them from History.
+        </p>
+      )}
+
+      <p className="mt-5 text-xs text-muted">
+        New notes? Add them on the left.{" "}
+        <button onClick={onTrySample} className="text-accent underline underline-offset-2 hover:opacity-80">
+          Or explore the sample kit
+        </button>
+      </p>
+    </section>
+  );
+}

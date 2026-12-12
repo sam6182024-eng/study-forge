@@ -4,13 +4,32 @@ import { useSyncExternalStore } from "react";
 import { upgradeStoredKit, type StudyKit } from "./schema";
 import { localDay, schedule, type CardSchedule, type Rating } from "./srs";
 
-/** Latest full-exam result. Retakes update missedIds and leave the score as-is. */
-export type QuizResult = {
+/** Right answers out of questions asked, for one exam topic. */
+export type TopicScore = { correct: number; total: number };
+
+/** One full exam (retakes of missed questions don't count). */
+export type ExamAttempt = {
   takenAt: number;
   correct: number;
   total: number;
-  missedIds: string[];
+  /** Summary section heading -> score in this exam. Missing in older kits. */
+  topics?: Record<string, TopicScore>;
 };
+
+/** Latest full-exam result. Retakes update missedIds and leave the score as-is. */
+export type QuizResult = ExamAttempt & {
+  missedIds: string[];
+  /** Every full exam, oldest first (at most MAX_EXAMS). Missing before exam history existed. */
+  history?: ExamAttempt[];
+};
+
+const MAX_EXAMS = 20;
+
+/** Every saved full exam for a kit, oldest first. */
+export function examHistory(result: QuizResult | undefined): ExamAttempt[] {
+  if (!result) return [];
+  return result.history?.length ? result.history : [result];
+}
 
 /** Latest mini-quiz result for one learning point. */
 export type PointScore = {
@@ -55,6 +74,7 @@ export function quizPercent(result: QuizResult | undefined) {
 
 const HISTORY_KEY = "studyforge:history";
 const THEME_KEY = "studyforge:theme";
+const ACTIVITY_KEY = "studyforge:activity";
 const MAX_HISTORY = 30;
 
 /* ---------------- generic localStorage-backed store ---------------- */
@@ -68,7 +88,7 @@ function emit() {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === HISTORY_KEY || e.key === THEME_KEY) listener();
+    if (e.key === HISTORY_KEY || e.key === THEME_KEY || e.key === ACTIVITY_KEY) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -161,6 +181,7 @@ export function toggleReview(kitId: string, cardId: string) {
 /** Saves the latest score for each learning point that was just practised. */
 export function recordMastery(kitId: string, scores: Record<string, Omit<PointScore, "attemptedAt">>) {
   const now = Date.now();
+  markStudied();
   writeHistory(
     readHistory().map((k) => {
       if (k.id !== kitId) return k;
@@ -177,6 +198,7 @@ export function recordMastery(kitId: string, scores: Record<string, Omit<PointSc
 export function recordCardReview(kitId: string, cardId: string, rating: Rating) {
   const now = Date.now();
   const today = localDay(new Date(now));
+  markStudied();
   writeHistory(
     readHistory().map((k) =>
       k.id !== kitId
@@ -186,16 +208,24 @@ export function recordCardReview(kitId: string, cardId: string, rating: Rating) 
   );
 }
 
+/** Saves a full exam: the latest result, plus its score in the exam history. */
 export function recordQuizResult(
   kitId: string,
-  result: Omit<QuizResult, "takenAt">,
+  result: Omit<QuizResult, "takenAt" | "history">,
 ) {
+  markStudied();
   writeHistory(
-    readHistory().map((k) =>
-      k.id !== kitId
-        ? k
-        : { ...k, quizResult: { ...result, takenAt: Date.now() } },
-    ),
+    readHistory().map((k) => {
+      if (k.id !== kitId) return k;
+      const attempt: ExamAttempt = {
+        takenAt: Date.now(),
+        correct: result.correct,
+        total: result.total,
+        topics: result.topics,
+      };
+      const history = [...examHistory(k.quizResult), attempt].slice(-MAX_EXAMS);
+      return { ...k, quizResult: { ...result, takenAt: attempt.takenAt, history } };
+    }),
   );
 }
 
@@ -207,6 +237,7 @@ export function resolveMissed(
 ) {
   const attempted = new Set(attemptedIds);
   const still = new Set(stillMissedIds);
+  markStudied();
   writeHistory(
     readHistory().map((k) => {
       if (k.id !== kitId || !k.quizResult) return k;
@@ -216,6 +247,50 @@ export function resolveMissed(
       return { ...k, quizResult: { ...k.quizResult, missedIds } };
     }),
   );
+}
+
+/* ---------------- study days (for the streak) ---------------- */
+
+const MAX_DAYS = 400;
+let cachedActivityRaw: string | null | undefined;
+let cachedActivity: string[] = [];
+
+function readActivity(): string[] {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(ACTIVITY_KEY);
+  } catch {
+    return cachedActivity;
+  }
+  if (raw === cachedActivityRaw) return cachedActivity;
+  cachedActivityRaw = raw;
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    cachedActivity = Array.isArray(parsed) ? parsed.filter((d): d is string => typeof d === "string") : [];
+  } catch {
+    cachedActivity = [];
+  }
+  return cachedActivity;
+}
+
+/** Records today as a study day (rating a card, finishing an exam or a mini-quiz). */
+function markStudied() {
+  const today = localDay();
+  const days = readActivity();
+  if (days[days.length - 1] === today) return;
+  try {
+    localStorage.setItem(ACTIVITY_KEY, JSON.stringify([...days, today].slice(-MAX_DAYS)));
+  } catch {
+    // Storage full: the streak just won't update.
+  }
+  emit();
+}
+
+const NO_DAYS: string[] = [];
+
+/** Local dates (YYYY-MM-DD, oldest first) the student studied on. */
+export function useStudyDays() {
+  return useSyncExternalStore(subscribe, readActivity, () => NO_DAYS);
 }
 
 /* ---------------- theme ---------------- */

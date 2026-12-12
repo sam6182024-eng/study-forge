@@ -12,8 +12,13 @@ import {
   Trophy,
 } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
-import { recordQuizResult, resolveMissed } from "@/lib/store";
+import { recordQuizResult, resolveMissed, type ExamAttempt } from "@/lib/store";
+import { topicScores, type WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
+import { ExamHistoryChart, TopicBreakdown, WeakTopicList } from "./ExamProgress";
+
+/** Past exams and weak topics for the setup screen (saved kits only). */
+export type ExamProgressData = { attempts: ExamAttempt[]; weak: WeakTopic[] };
 
 const LETTERS = "ABCDEF";
 const EXAM_SIZES = [5, 10, 15] as const;
@@ -29,7 +34,15 @@ function pickQuestions(questions: QuizQuestion[], count: number) {
 }
 
 /** Pick how many questions before the exam starts. */
-function ExamSetup({ total, onStart }: { total: number; onStart: (count: number) => void }) {
+function ExamSetup({
+  total,
+  onStart,
+  progress,
+}: {
+  total: number;
+  onStart: (count: number) => void;
+  progress?: ExamProgressData;
+}) {
   const sizes: number[] = EXAM_SIZES.filter((n) => n < total);
   if (total <= EXAM_SIZES[EXAM_SIZES.length - 1]) sizes.push(total);
   else sizes.push(EXAM_SIZES[EXAM_SIZES.length - 1]);
@@ -67,6 +80,12 @@ function ExamSetup({ total, onStart }: { total: number; onStart: (count: number)
       >
         <Play className="size-4" /> Start {count}-question exam
       </button>
+      {progress && (progress.attempts.length > 0 || progress.weak.length > 0) && (
+        <div className="mt-6 space-y-5 border-t border-line pt-5">
+          <ExamHistoryChart attempts={progress.attempts} />
+          <WeakTopicList topics={progress.weak} />
+        </div>
+      )}
     </div>
   );
 }
@@ -75,7 +94,15 @@ function ExamSetup({ total, onStart }: { total: number; onStart: (count: number)
  * Exam mode. With a kitId, the score and missed questions are saved (misses
  * go to the Review tab); without one (a shared, read-only kit) nothing is saved.
  */
-export function QuizTab({ kitId, questions }: { kitId: string | null; questions: QuizQuestion[] }) {
+export function QuizTab({
+  kitId,
+  questions,
+  progress,
+}: {
+  kitId: string | null;
+  questions: QuizQuestion[];
+  progress?: ExamProgressData;
+}) {
   // Null until the student picks how many questions to take.
   const [pool, setPool] = useState<QuizQuestion[] | null>(null);
   const [current, setCurrent] = useState(0);
@@ -98,6 +125,7 @@ export function QuizTab({ kitId, questions }: { kitId: string | null; questions:
     return (
       <ExamSetup
         total={questions.length}
+        progress={progress}
         onStart={(count) => {
           setRound(1);
           start(pickQuestions(questions, count));
@@ -118,6 +146,7 @@ export function QuizTab({ kitId, questions }: { kitId: string | null; questions:
         correct: pool.length - missedIds.length,
         total: pool.length,
         missedIds,
+        topics: topicScores(pool, answers),
       });
     } else {
       resolveMissed(
@@ -173,6 +202,8 @@ export function QuizTab({ kitId, questions }: { kitId: string | null; questions:
             </button>
           </div>
         </div>
+
+        <TopicBreakdown topics={topicScores(pool, answers)} />
 
         <h3 className="mt-8 text-xs font-semibold uppercase tracking-wider text-muted">
           Breakdown

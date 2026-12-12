@@ -82,7 +82,8 @@ Rules:
   "which best explains", calculations where the material has them). Wrong options should be believable
   misconceptions, not obviously silly. correctIndex is the ZERO-BASED index of the correct option; vary
   its position. Each explanation is 1–2 clear sentences on why the correct answer is right (mention
-  the most tempting wrong option only if that helps).
+  the most tempting wrong option only if that helps). topic is the EXACT heading of the summary section
+  the question tests (copy it character for character), so students can see which topics they're weak on.
 - learningPoints: break the material into ${r.learningPoints} distinct, numbered learning objectives that
   together cover it. id is "LP-1", "LP-2", ... and number is 1, 2, ... in teaching order.
   title is a short, specific concept name. objective is 1–2 sentences stating what the student must be able

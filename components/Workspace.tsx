@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { BookOpen, Layers, ListChecks, LoaderCircle, RotateCcw, Target } from "lucide-react";
-import { masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
+import { examHistory, masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
+import { weakTopics } from "@/lib/insights";
 import { dueCards, useToday } from "@/lib/srs";
 import { SummaryTab } from "./SummaryTab";
 import { FlashcardsTab } from "./FlashcardsTab";
@@ -20,10 +21,10 @@ const TABS = [
   { id: "review", label: "Review", icon: RotateCcw },
 ] as const;
 
-type TabId = (typeof TABS)[number]["id"];
+export type TabId = (typeof TABS)[number]["id"];
 
-export function Workspace({ saved }: { saved: SavedKit }) {
-  const [tab, setTab] = useState<TabId>("summary");
+export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; initialTab?: TabId }) {
+  const [tab, setTab] = useState<TabId>(initialTab);
   const { kit } = saved;
   const dueCount = dueCards(kit.flashcards, saved.srs, useToday()).length;
   const percent = quizPercent(saved.quizResult);
@@ -95,7 +96,12 @@ export function Workspace({ saved }: { saved: SavedKit }) {
         {tab === "flashcards" && (
           <FlashcardsTab saved={saved} />
         )}
-        {tab === "quiz" && <QuizTab key={saved.id} kitId={saved.id} questions={kit.quiz} />}
+        {tab === "quiz" && <QuizTab
+            key={saved.id}
+            kitId={saved.id}
+            questions={kit.quiz}
+            progress={{ attempts: examHistory(saved.quizResult), weak: weakTopics(saved) }}
+          />}
         {tab === "mastery" && <MasteryTab saved={saved} />}
         {tab === "review" && <ReviewTab saved={saved} />}
       </div>
