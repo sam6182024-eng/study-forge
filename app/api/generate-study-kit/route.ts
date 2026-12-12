@@ -325,7 +325,7 @@ function errorResponse(error: unknown) {
 
   if (LoadAPIKeyError.isInstance(error) || error instanceof MissingApiKeyError) {
     return jsonError(
-      "Server has no AI key configured. Add GROQ_API_KEY, OPENROUTER_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY to .env.local and restart.",
+      "Server has no AI key configured. Add GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY to .env.local and restart.",
       500,
     );
   }

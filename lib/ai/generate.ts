@@ -3,8 +3,9 @@
  *
  * Text kits try, in order, whichever of these have a key configured:
  *   1. Groq free tier (llama-3.3-70b-versatile, JSON mode)
- *   2. OpenRouter free model (":free" suffix, no credits needed)
- *   3. Gemini free tier, then a second Gemini model (their capacity is separate)
+ *   2. Mistral free "Experiment" plan (mistral-small-latest, JSON mode)
+ *   3. OpenRouter free model (":free" suffix, no credits needed)
+ *   4. Gemini free tier, then a second Gemini model (their capacity is separate)
  * A rate limit, oversized request, outage or unusable answer moves on to the
  * next one. A malformed JSON answer is retried once on the same provider
  * first. Files (images and scanned PDFs) need a model that can see them, so
@@ -35,7 +36,7 @@ const TEXT_TIMEOUT_MS = 100_000;
 type ProviderOptions = Parameters<typeof generateText>[0]["providerOptions"];
 
 export type KitProvider = {
-  name: "groq" | "openrouter" | "gemini";
+  name: "groq" | "mistral" | "openrouter" | "gemini";
   model: LanguageModel;
   /** Plain JSON mode: the schema goes in the prompt and zod validates the answer. */
   jsonMode: boolean;
@@ -74,6 +75,23 @@ export function textProviders(userGeminiKey: string | null): KitProvider[] {
     });
   }
 
+  const mistralKey = process.env.MISTRAL_API_KEY;
+  if (mistralKey) {
+    // OpenAI-compatible API; without schema support the client sends
+    // response_format json_object, and zod checks the shape.
+    const mistral = createOpenAICompatible({
+      name: "mistral",
+      baseURL: "https://api.mistral.ai/v1",
+      apiKey: mistralKey,
+    });
+    providers.push({
+      name: "mistral",
+      model: mistral.chatModel(process.env.MISTRAL_MODEL || "mistral-small-latest"),
+      jsonMode: true,
+      timeoutMs: TEXT_TIMEOUT_MS,
+    });
+  }
+
   const openRouterKey = process.env.OPENROUTER_API_KEY;
   if (openRouterKey) {
     const openrouter = createOpenAICompatible({
@@ -85,7 +103,7 @@ export function textProviders(userGeminiKey: string | null): KitProvider[] {
     providers.push({
       name: "openrouter",
       model: openrouter.chatModel(
-        process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+        process.env.OPENROUTER_MODEL || "google/gemma-4-31b-it:free",
       ),
       jsonMode: true,
       timeoutMs: TEXT_TIMEOUT_MS,
