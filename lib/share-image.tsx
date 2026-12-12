@@ -77,11 +77,31 @@ export function shareImage() {
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <Pill label="Summary" />
-            <Pill label="Flashcards" />
-            <Pill label="Practice exam" />
-            <Pill label="Ask your notes" />
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <Pill label="Summary" />
+              <Pill label="Flashcards" />
+              <Pill label="Practice exam" />
+            </div>
+            {/* Call to action */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "16px 32px",
+                borderRadius: 18,
+                background: ACCENT,
+                color: "#f7f5ef",
+                fontSize: 32,
+              }}
+            >
+              Try it free
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#f7f5ef" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </div>
           </div>
         </div>
       </div>
