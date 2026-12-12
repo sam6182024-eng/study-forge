@@ -12,7 +12,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { Flashcard } from "@/lib/schema";
-import { recordCardReview, toggleReview, type SavedKit } from "@/lib/store";
+import { recordCardReview, removeFlashcard, toggleReview, type SavedKit } from "@/lib/store";
+import { ReportProblem } from "./ReportProblem";
 import { FormattedText } from "./FormattedText";
 import {
   daysBetween,
@@ -81,6 +82,7 @@ export function FlashcardsTab({ saved }: { saved: SavedKit }) {
         <BrowseDeck
           key={mode}
           kitId={saved.id}
+          kitTitle={saved.kit.title}
           deck={mode === "review" ? cards.filter((c) => saved.review.includes(c.id)) : cards}
           review={saved.review}
           emptyReview={mode === "review"}
@@ -284,7 +286,19 @@ function DueSession({
         )}
       </div>
 
-      <p className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
+      <ReportProblem
+        key={card.id}
+        kitTitle={saved.kit.title}
+        item={{ kind: "card", front: card.front, back: card.back }}
+        remove={() => removeFlashcard(saved.id, card.id)}
+        onRemoved={() => {
+          setFlipped(false);
+          setQueue((q) => q.filter((id) => id !== card.id));
+        }}
+        className="mt-4 flex justify-center"
+      />
+
+      <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
         <Keyboard className="size-3.5" />
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">1</kbd>
@@ -301,11 +315,13 @@ function DueSession({
 /** Flip through a deck. Without a kitId (a shared, read-only kit) cards can't be flagged. */
 export function BrowseDeck({
   kitId,
+  kitTitle,
   deck,
   review,
   emptyReview,
 }: {
   kitId: string | null;
+  kitTitle: string;
   deck: Flashcard[];
   review: string[];
   emptyReview: boolean;
@@ -402,7 +418,16 @@ export function BrowseDeck({
         </button>
       </div>
 
-      <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted">
+      <ReportProblem
+        key={card.id}
+        kitTitle={kitTitle}
+        item={{ kind: "card", front: card.front, back: card.back }}
+        remove={kitId ? () => removeFlashcard(kitId, card.id) : undefined}
+        onRemoved={() => setFlipped(false)}
+        className="mt-4 flex justify-center"
+      />
+
+      <p className="mt-4 flex items-center justify-center gap-2 text-xs text-muted">
         <Keyboard className="size-3.5" />
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">←</kbd>

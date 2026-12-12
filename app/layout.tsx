@@ -1,9 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 // Before globals.css so the overrides there win.
 import "katex/dist/katex.min.css";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 import { InlineScript } from "@/components/InlineScript";
+import { Toaster } from "@/components/Toast";
+import { ServiceWorker } from "@/components/AppShell";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,6 +33,15 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   openGraph: { title: TITLE, description: DESCRIPTION, siteName: "StudyForge", type: "website", url: "/" },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+  appleWebApp: { capable: true, title: "StudyForge", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f1ea" },
+    { media: "(prefers-color-scheme: dark)", color: "#1b1f25" },
+  ],
 };
 
 // Applies the saved theme before first paint so there is no flash.
@@ -45,7 +57,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <InlineScript html={themeScript} />
       </head>
-      <body className="min-h-full flex flex-col font-sans">{children}</body>
+      <body className="min-h-full flex flex-col font-sans">
+        {children}
+        <Toaster />
+        <ServiceWorker />
+        {/* Page views only: no cookies, no personal data. */}
+        <Analytics />
+      </body>
     </html>
   );
 }

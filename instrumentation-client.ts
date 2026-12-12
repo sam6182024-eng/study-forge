@@ -18,5 +18,7 @@ initBotId({
     { path: "/api/ask", method: "POST" },
     // Writes a shared kit to the database.
     { path: "/api/share", method: "POST" },
+    // Stores feedback and problem reports in the database.
+    { path: "/api/feedback", method: "POST" },
   ],
 });

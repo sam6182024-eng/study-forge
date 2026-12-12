@@ -42,6 +42,16 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Feedback, reports and analytics
+
+- **Send feedback** (page footer) and **Report a problem** (on flashcards and quiz questions) post to `/api/feedback`, which keeps the latest 2,000 entries in Redis under `studyforge:feedback`. No IP or other identifying data is stored. A reported item is also removed from the student's own kit (a kit always keeps at least one card and one question).
+- Read them with `npm run feedback` (latest 30), `npm run feedback -- 100`, or `npm run feedback -- reports`. It needs the Redis variables in `.env.local` (`vercel env pull .env.local`).
+- Page views are counted by Vercel Web Analytics (no cookies). Turn it on once in the Vercel dashboard: Project → Analytics → Enable.
+
+## Install and offline
+
+StudyForge is installable (`app/manifest.ts`, icons in `public/icons`). A service worker (`app/sw.js/route.ts`, production only) keeps the app's files on the device so saved kits, flashcards and exams work offline. Pages are fetched network-first; hashed `/_next/static` files come from the cache; API, analytics and bot-check requests always go to the network. Each deploy (new commit SHA) gets a new cache and the old one is deleted.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

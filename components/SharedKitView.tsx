@@ -92,10 +92,10 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
             {tab === "summary" && <SummaryTab summary={kit.summary} />}
             {tab === "flashcards" && (
               <div className="mx-auto max-w-2xl">
-                <BrowseDeck kitId={null} deck={kit.flashcards} review={[]} emptyReview={false} />
+                <BrowseDeck kitId={null} kitTitle={kit.title} deck={kit.flashcards} review={[]} emptyReview={false} />
               </div>
             )}
-            {tab === "quiz" && <QuizTab kitId={null} questions={kit.quiz} />}
+            {tab === "quiz" && <QuizTab kitId={null} kitTitle={kit.title} questions={kit.quiz} />}
           </div>
         </section>
         <p className="mt-4 text-center text-xs text-muted print:hidden">

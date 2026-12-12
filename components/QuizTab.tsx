@@ -13,9 +13,10 @@ import {
   Trophy,
 } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
-import { recordQuizResult, resolveMissed, type ExamAttempt } from "@/lib/store";
+import { recordQuizResult, removeQuestion, resolveMissed, type ExamAttempt } from "@/lib/store";
 import { topicScores, type WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
+import { ReportProblem } from "./ReportProblem";
 import { ExamHistoryChart, TopicBreakdown, WeakTopicList } from "./ExamProgress";
 
 /** Past exams and weak topics for the setup screen (saved kits only). */
@@ -97,11 +98,13 @@ function ExamSetup({
  */
 export function QuizTab({
   kitId,
+  kitTitle,
   questions,
   progress,
   onExplain,
 }: {
   kitId: string | null;
+  kitTitle: string;
   questions: QuizQuestion[];
   progress?: ExamProgressData;
   /** Shows "Explain more" on missed questions (saved kits only). */
@@ -118,7 +121,7 @@ export function QuizTab({
   const selected = q ? answers[q.id] : undefined;
   const answered = selected !== undefined;
 
-  function start(next: QuizQuestion[]) {
+  function start(next: QuizQuestion[] | null) {
     setPool(next);
     setCurrent(0);
     setAnswers({});
@@ -138,28 +141,38 @@ export function QuizTab({
     );
   }
 
-  function finishExam() {
-    if (!pool) return;
-    const missedIds = pool
+  function finishExam(final: QuizQuestion[] | null = pool) {
+    if (!final) return;
+    const missedIds = final
       .filter((x) => answers[x.id] !== x.correctIndex)
       .map((x) => x.id);
     if (!kitId) {
       // Read-only kit: nothing to save.
     } else if (round === 1) {
       recordQuizResult(kitId, {
-        correct: pool.length - missedIds.length,
-        total: pool.length,
+        correct: final.length - missedIds.length,
+        total: final.length,
         missedIds,
-        topics: topicScores(pool, answers),
+        topics: topicScores(final, answers),
       });
     } else {
       resolveMissed(
         kitId,
-        pool.map((x) => x.id),
+        final.map((x) => x.id),
         missedIds,
       );
     }
+    setPool(final);
     setFinished(true);
+  }
+
+  /** A reported question leaves this exam too: it doesn't count towards the score. */
+  function dropQuestion(id: string) {
+    if (!pool) return;
+    const next = pool.filter((x) => x.id !== id);
+    if (next.length === 0) return start(null);
+    if (current >= next.length) return finishExam(next);
+    setPool(next);
   }
 
   if (finished) {
@@ -361,7 +374,21 @@ export function QuizTab({
         </div>
       )}
 
-      <div className="mt-6 flex justify-end">
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
+        <ReportProblem
+          key={q.id}
+          kitTitle={kitTitle}
+          item={{
+            kind: "question",
+            question: q.question,
+            options: q.options,
+            correctIndex: q.correctIndex,
+            explanation: q.explanation,
+          }}
+          remove={kitId ? () => removeQuestion(kitId, q.id) : undefined}
+          onRemoved={() => dropQuestion(q.id)}
+          className="min-w-0 flex-1"
+        />
         <button
           disabled={!answered}
           onClick={() => (current + 1 < pool.length ? setCurrent(current + 1) : finishExam())}

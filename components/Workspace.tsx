@@ -141,6 +141,7 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
         {tab === "quiz" && <QuizTab
             key={saved.id}
             kitId={saved.id}
+            kitTitle={kit.title}
             questions={kit.quiz}
             progress={{ attempts: examHistory(saved.quizResult), weak: weakTopics(saved) }}
             onExplain={explainQuestion}

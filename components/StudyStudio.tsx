@@ -22,6 +22,8 @@ import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
+import { FeedbackButton } from "./FeedbackDialog";
+import { InstallButton, OfflineBanner } from "./AppShell";
 import { TodayPanel } from "./TodayPanel";
 import { KitDraft } from "./KitDraft";
 import type { KitPreview } from "@/lib/kit-preview";
@@ -323,6 +325,7 @@ export function StudyStudio() {
         onNew={() => showKit(null)}
         importDisabled={busy}
       />
+      <OfflineBanner />
       {landing && <Hero onTrySample={trySample} />}
       <main
         className={`mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${
@@ -454,6 +457,14 @@ export function StudyStudio() {
           )}
         </div>
       </main>
+      <footer className="mx-auto w-full max-w-7xl px-4 pt-4 pb-8 text-center text-sm text-muted sm:px-6 print:hidden">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>
+            Got an idea or found a bug? <FeedbackButton />
+          </span>
+          <InstallButton />
+        </div>
+      </footer>
     </>
   );
 }

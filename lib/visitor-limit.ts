@@ -33,6 +33,8 @@ export const UPLOADS_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_HOUR", 60);
 export const QUESTIONS_PER_HOUR = envLimit("RATE_LIMIT_QUESTIONS_PER_HOUR", 30);
 /** New share links per visitor per hour (guards Redis storage). */
 export const SHARES_PER_HOUR = envLimit("RATE_LIMIT_SHARES_PER_HOUR", 20);
+/** Feedback messages and problem reports per visitor per hour (guards Redis storage). */
+export const FEEDBACK_PER_HOUR = envLimit("RATE_LIMIT_FEEDBACK_PER_HOUR", 30);
 
 /** Best-effort client IP. Behind Vercel or another proxy this is the real client. */
 export function visitorId(request: Request) {
@@ -144,7 +146,7 @@ function getStore(): Store {
 
 export type LimitCheck = { ok: true } | { ok: false; retryAfterSeconds: number; limit: number };
 
-async function limit(kind: "kit" | "upload" | "share" | "question", id: string, max: number, record: boolean) {
+async function limit(kind: "kit" | "upload" | "share" | "question" | "feedback", id: string, max: number, record: boolean) {
   const key = `${KEY_PREFIX}:${kind}:${id}`;
   const now = Date.now();
   const member = record ? `${now}:${crypto.randomUUID()}` : null;
@@ -207,6 +209,11 @@ async function takeRefundable(
 /** Checks and counts one upload session. */
 export async function takeUpload(id: string): Promise<LimitCheck> {
   return (await limit("upload", id, UPLOADS_PER_HOUR, true)).check;
+}
+
+/** Checks and counts one feedback message or problem report. */
+export async function takeFeedback(id: string): Promise<LimitCheck> {
+  return (await limit("feedback", id, FEEDBACK_PER_HOUR, true)).check;
 }
 
 /** Checks and counts one new share link. */

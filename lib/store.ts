@@ -196,6 +196,44 @@ export function toggleReview(kitId: string, cardId: string) {
   );
 }
 
+/**
+ * Removes a flashcard the student reported as wrong or confusing, with its flag and schedule.
+ * A kit keeps at least one card, so the last one stays. Returns whether it was removed.
+ */
+export function removeFlashcard(kitId: string, cardId: string): boolean {
+  const saved = readHistory().find((k) => k.id === kitId);
+  if (!saved || saved.kit.flashcards.length <= 1) return false;
+  const srs = { ...saved.srs };
+  delete srs[cardId];
+  updateKit(kitId, {
+    kit: { ...saved.kit, flashcards: saved.kit.flashcards.filter((c) => c.id !== cardId) },
+    review: saved.review.filter((id) => id !== cardId),
+    srs,
+  });
+  return true;
+}
+
+/**
+ * Removes a quiz question the student reported, and drops it from the missed list.
+ * A kit keeps at least one question, so the last one stays. Returns whether it was removed.
+ */
+export function removeQuestion(kitId: string, questionId: string): boolean {
+  const saved = readHistory().find((k) => k.id === kitId);
+  if (!saved || saved.kit.quiz.length <= 1) return false;
+  updateKit(kitId, {
+    kit: { ...saved.kit, quiz: saved.kit.quiz.filter((q) => q.id !== questionId) },
+    quizResult: saved.quizResult && {
+      ...saved.quizResult,
+      missedIds: saved.quizResult.missedIds.filter((id) => id !== questionId),
+    },
+  });
+  return true;
+}
+
+function updateKit(kitId: string, changes: Partial<SavedKit>) {
+  writeHistory(readHistory().map((k) => (k.id === kitId ? { ...k, ...changes } : k)));
+}
+
 /** Saves the latest score for each learning point that was just practised. */
 export function recordMastery(kitId: string, scores: Record<string, Omit<PointScore, "attemptedAt">>) {
   const now = Date.now();
