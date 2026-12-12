@@ -102,8 +102,8 @@ export function Workspace({ saved }: { saved: SavedKit }) {
 }
 
 export const LOADING_STEPS = [
-  "Uploading files...",
-  "Analyzing document with Gemini...",
+  "Reading your notes...",
+  "Analyzing with AI...",
   "Generating summary, flashcards, and quizzes...",
 ] as const;
 

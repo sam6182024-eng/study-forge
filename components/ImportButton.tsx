@@ -30,13 +30,14 @@ export function ImportButton({
   }
 
   return (
-    <div className="mt-3">
+    <div>
       <button
         onClick={() => inputRef.current?.click()}
         disabled={disabled}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
+        title="Load a kit saved with Export JSON"
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
       >
-        <FileUp className="size-4" /> Import JSON
+        <FileUp className="size-4" /> Import JSON kit
       </button>
       <input
         ref={inputRef}

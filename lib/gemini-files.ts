@@ -60,6 +60,8 @@ export type GeminiFile = {
   uri: string;
   mimeType: string;
   sizeBytes?: string;
+  /** Base64 SHA-256 of the file bytes, computed by Google. */
+  sha256Hash?: string;
   state: "STATE_UNSPECIFIED" | "PROCESSING" | "ACTIVE" | "FAILED";
 };
 

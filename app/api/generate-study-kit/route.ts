@@ -1,20 +1,20 @@
-import { createGoogleGenerativeAI, google } from "@ai-sdk/google";
 import {
   APICallError,
-  generateObject,
   LoadAPIKeyError,
   NoObjectGeneratedError,
-  RetryError,
+  NoOutputGeneratedError,
   type FilePart,
+  type ModelMessage,
 } from "ai";
 import { z } from "zod";
 import {
   ACCEPTED_MIME_TYPES,
+  DETAIL_LEVELS,
   MAX_FILE_BYTES,
   MAX_FILES,
+  MAX_TEXT_CHARS,
   MAX_TOTAL_BYTES,
-  normaliseKit,
-  studyKitSchema,
+  type StudyKit,
 } from "@/lib/schema";
 import {
   deleteFile,
@@ -28,14 +28,27 @@ import {
   waitUntilActive,
   type GeminiFile,
 } from "@/lib/gemini-files";
-import { parseRetryAfterSeconds, type ApiErrorCode } from "@/lib/retry";
+import { looksLikeApiKey, parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "@/lib/retry";
 import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
 import { describeWait, kitCount, takeKit, visitorId } from "@/lib/visitor-limit";
+import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
+import { instructionsFor, textPrompt } from "@/lib/ai/prompt";
+import {
+  generateKitWith,
+  geminiProviders,
+  textProviders,
+  UnusableKitError,
+} from "@/lib/ai/generate";
 
-// Large documents can take a while for the model to read.
+// Large documents can take a while for the model to read, and the text chain
+// may try up to three providers.
 export const maxDuration = 300;
 
-const requestSchema = z.object({
+const detailLevel = z.enum(DETAIL_LEVELS).default("standard");
+
+const filesRequest = z.object({
+  source: z.literal("files"),
+  detailLevel,
   files: z
     .array(
       z.object({
@@ -48,56 +61,18 @@ const requestSchema = z.object({
     .max(MAX_FILES, `Upload at most ${MAX_FILES} files.`),
 });
 
-const INSTRUCTIONS = `You are StudyForge, an expert tutor and exam writer.
-Study the attached material (PDF pages and/or images of notes, slides or textbooks) and build a study kit grounded ONLY in that material.
+const textRequest = z.object({
+  source: z.literal("text"),
+  detailLevel,
+  text: z
+    .string()
+    .trim()
+    .min(80, "Add a bit more text (at least a few sentences) to build a kit from.")
+    .max(MAX_TEXT_CHARS, `Text is too long (max ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters).`),
+  sourceNames: z.array(z.string().max(300)).max(MAX_FILES).default([]),
+});
 
-Be detailed and specific. A student should be able to revise from this kit without the original material,
-so include the actual facts, figures, names, dates, formulas, steps, causes and examples from the material,
-not vague descriptions of what it "discusses". Cover all of the material, not just the first part.
-Scale the amount to the material: a short handout gets the lower end of each range, a long chapter or
-several files get the upper end.
-
-Rules:
-- title: concise topic title detected from the material.
-- summary.overview: 3 to 5 paragraphs separated by blank lines: what the material covers, its main ideas,
-  how they connect, and why they matter.
-- summary.sections: one entry per major topic or section of the material, in the material's order
-  (usually 3 to 8). Each has a heading and 1 to 3 detailed paragraphs with that part's specific content.
-- summary.keyPoints: 6 to 15 of the most important takeaways, 1–2 specific sentences each.
-- summary.keyTerms: 6 to 20 important terms, each with a precise 1–2 sentence definition and a short
-  example where it helps.
-- flashcards: 12 to 25 cards. Mix kinds: definitions, explaining why or how, cause and effect, comparing
-  two ideas, applying a concept, and formulas or key figures. Fronts are specific questions, not bare
-  topic names. Backs are complete answers in 1–3 sentences with the reason or an example where it helps.
-- quiz: 10 to 20 multiple-choice questions, each with 4 plausible options and exactly one correct.
-  Mix straightforward recall with questions that test understanding and application (scenarios,
-  "which best explains", calculations where the material has them). Wrong options should be believable
-  misconceptions, not obviously silly. correctIndex is the ZERO-BASED index of the correct option; vary
-  its position. Each explanation says why the answer is right and briefly why each other option is wrong.
-- learningPoints: break the material into 4 to 10 distinct, numbered learning objectives that together cover it.
-  id is "LP-1", "LP-2", ... and number is 1, 2, ... in teaching order.
-  title is a short, specific concept name. objective is 1–2 sentences stating what the student must be able
-  to do (use measurable verbs: explain, calculate, compare, identify...). keyExplanation teaches only that
-  concept in 2 to 4 paragraphs separated by blank lines: what it is, how and why it works, and common
-  mistakes or misconceptions. example is a concrete worked example, calculation or real-world application,
-  step by step where that helps.
-  miniQuiz has exactly 3 multiple-choice questions, each with exactly 4 options, that test ONLY that learning
-  point (not other points). correctIndex is zero-based; vary its position. Each explanation says why the
-  answer is right and why the other options are wrong.
-- Use short unique ids such as "f1", "f2" and "q1", "q2".
-- If the material is unreadable or empty, still return the best kit you can and say so in the overview.
-
-Symbols, formulas and math (applies to every field):
-- Write simple subscripts, superscripts, chemical formulas and symbols directly as Unicode characters,
-  never as LaTeX: H₂O, CO₂, 3 H₂SO₄, SO₄²⁻, Fe³⁺, x², 10⁻³ m, →, ⇌, Δ, ±, °, ≈, ≤, ≥, ×, ÷, µ, π, θ, √.
-  For example write "3 H₂SO₄", never "$3 \\text{H}_2\\text{SO}_4$".
-  Do this even when the source writes them in plain text: "C6H12O6" becomes C₆H₁₂O₆, "O2" becomes O₂,
-  "x^2" becomes x², "->" becomes →, "+/-" becomes ±, "deg C" becomes °C.
-- Use LaTeX only for what Unicode can't show clearly: fractions, roots of expressions, integrals, sums,
-  limits, matrices and multi-level exponents. Wrap it in $...$ inline, or $$...$$ for an equation on its
-  own. Never use \\text{} around chemical formulas, and never write LaTeX commands outside the $ signs.
-- Because $ marks math, write money with a currency word or code instead (e.g. "5 dollars", "USD 5").`;
-
+const requestSchema = z.discriminatedUnion("source", [filesRequest, textRequest]);
 
 type ErrorBody = { error: string; code: ApiErrorCode; retryAfterSeconds: number | null };
 
@@ -114,8 +89,39 @@ function jsonError(
   });
 }
 
-/** Rate limits, overload and other 5xx are temporary: the browser counts down and retries. */
-const isTemporary = isTemporaryStatus;
+function kitResponse(kit: StudyKit, cached: boolean) {
+  return Response.json({ kit, cached });
+}
+
+const BUSY_MESSAGE =
+  "The free AI services are busy right now. StudyForge will retry automatically in a moment.";
+
+/** The visitor's own Gemini key, if the browser sent one (validated loosely). */
+function userKeyFrom(request: Request) {
+  const key = request.headers.get(USER_KEY_HEADER)?.trim();
+  if (!key) return null;
+  if (!looksLikeApiKey(key)) throw new InvalidUserKeyError();
+  return key;
+}
+
+/**
+ * Charges one kit against the visitor's hourly allowance on the shared keys.
+ * Returns an error response when it's used up, else a refund for failures.
+ */
+async function charge(request: Request) {
+  const allowance = await takeKit(visitorId(request));
+  if (!allowance.ok) {
+    return {
+      denied: jsonError(
+        `You've made ${kitCount(allowance.limit)} this hour on the free tier. Try again in ${describeWait(allowance.retryAfterSeconds)}, or use your own Gemini key.`,
+        429,
+        "visitor_limit",
+        allowance.retryAfterSeconds,
+      ),
+    };
+  }
+  return { refund: allowance.refund };
+}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -124,35 +130,85 @@ export async function POST(request: Request) {
   } catch {
     return jsonError("Request body must be valid JSON.", 400);
   }
+  // Pages opened before text kits existed send files without a source.
+  if (body && typeof body === "object" && !("source" in body) && "files" in body) {
+    body = { ...body, source: "files" };
+  }
 
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const message =
-      issue?.path.includes("mimeType")
-        ? "Only PDF, PNG, JPG/JPEG and WEBP files are supported."
-        : (issue?.message ?? "Invalid request.");
+    const message = issue?.path.includes("mimeType")
+      ? "Only PDF, PNG, JPG/JPEG and WEBP files are supported."
+      : (issue?.message ?? "Invalid request.");
     return jsonError(message, 400);
   }
 
-  // Dev-only fake 429 (see lib/dev-fake-429.ts): answer with a fake 429
-  // before touching Gemini or the files, so a retry can reuse the uploads.
+  // Dev-only fake 429 (see lib/dev-fake-429.ts): answer before touching any
+  // AI provider or the files, so a retry can reuse the uploads.
   const fakeWait = request.headers.get(FAKE_429_HEADER);
   if (process.env.NODE_ENV === "development" && fakeWait) {
     return jsonError(
-      "Rate limit reached on the AI provider. (fake, dev only)",
+      `${BUSY_MESSAGE} (fake, dev only)`,
       429,
       "rate_limited",
       Math.max(1, Math.min(90, Number(fakeWait) || 8)),
     );
   }
 
-  const refs = parsed.data.files;
+  return parsed.data.source === "text"
+    ? generateFromText(request, parsed.data)
+    : generateFromFiles(request, parsed.data);
+}
+
+/* ---------------- text: pasted notes or text extracted from PDFs ---------------- */
+
+async function generateFromText(request: Request, input: z.infer<typeof textRequest>) {
+  let refund: (() => Promise<void>) | undefined;
+  let succeeded = false;
+  try {
+    const userKey = userKeyFrom(request);
+
+    // Same notes at the same detail level: answer from the cache at zero cost
+    // (and without counting against the hourly allowance).
+    const hash = textCacheKey(input.text, input.detailLevel);
+    const cached = await getCachedKit(hash);
+    if (cached) return kitResponse(cached, true);
+
+    const providers = textProviders(userKey);
+    if (providers.length === 0) throw new MissingApiKeyError();
+
+    if (!userKey) {
+      const result = await charge(request);
+      if (result.denied) return result.denied;
+      refund = result.refund;
+    }
+
+    const { kit, provider, model } = await generateKitWith(providers, {
+      instructions: instructionsFor(input.detailLevel),
+      messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames) }],
+    });
+    console.info(`[generate-study-kit] text kit from ${provider} (${model})`);
+
+    succeeded = true;
+    await setCachedKit(hash, kit);
+    return kitResponse(kit, false);
+  } catch (error) {
+    return errorResponse(error);
+  } finally {
+    // Only kits actually delivered count against the visitor's allowance.
+    if (!succeeded) await refund?.();
+  }
+}
+
+/* ---------------- files: images and scanned PDFs, read by Gemini ---------------- */
+
+async function generateFromFiles(request: Request, input: z.infer<typeof filesRequest>) {
+  const refs = input.files;
   const fileNames = [...new Set(refs.map((f) => f.fileName))];
   let key: string | null = null;
   // On a temporary failure the files stay with Google so a retry can reuse them.
   let keepFiles = false;
-  /** Undoes this request's charge against the visitor's hourly allowance. */
   let refund: (() => Promise<void>) | undefined;
   let succeeded = false;
 
@@ -161,24 +217,8 @@ export async function POST(request: Request) {
     key = resolved.key;
     const activeKey = key;
 
-    // Per-visitor allowance on the shared key (own keys spend their own quota).
-    if (!resolved.isUserKey) {
-      // Checked and charged in one step so parallel requests can't slip past
-      // the limit; refunded below if no kit comes out of it.
-      const allowance = await takeKit(visitorId(request));
-      if (!allowance.ok) {
-        return jsonError(
-          `You've generated ${kitCount(allowance.limit)} this hour on the shared key. Try again in ${describeWait(allowance.retryAfterSeconds)}, or use your own Gemini key.`,
-          429,
-          "visitor_limit",
-          allowance.retryAfterSeconds,
-        );
-      }
-      refund = allowance.refund;
-    }
-
     // Look every file up with the key: this proves it was uploaded to that
-    // project, and gives us its real type and size rather than trusting the client.
+    // project, and gives us its real type, size and hash rather than trusting the client.
     let uploaded: GeminiFile[];
     try {
       uploaded = await Promise.all(refs.map((f) => waitUntilActive(activeKey, f.fileName)));
@@ -211,6 +251,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const hash = filesCacheKey(
+      uploaded.map((f) => f.sha256Hash),
+      input.detailLevel,
+    );
+    const cached = hash ? await getCachedKit(hash) : null;
+    if (cached) return kitResponse(cached, true);
+
+    // Per-visitor allowance on the shared key (own keys spend their own quota).
+    if (!resolved.isUserKey) {
+      const result = await charge(request);
+      if (result.denied) return result.denied;
+      refund = result.refund;
+    }
+
     // Files API URLs are passed to Gemini by reference; the SDK doesn't download them.
     const fileParts: FilePart[] = uploaded.map((file, i) => ({
       type: "file",
@@ -218,110 +272,38 @@ export async function POST(request: Request) {
       mediaType: file.mimeType,
       filename: refs[i].name,
     }));
+    const messages: ModelMessage[] = [
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `Create a study kit from these ${fileParts.length} file(s): ${refs
+              .map((f) => f.name)
+              .join(", ")}.`,
+          },
+          ...fileParts,
+        ],
+      },
+    ];
 
-    const provider = resolved.isUserKey ? createGoogleGenerativeAI({ apiKey: key }) : google;
-
-    const { object } = await generateObject({
-      model: provider("gemini-3.5-flash-lite"),
-      schema: studyKitSchema,
-      schemaName: "StudyKit",
-      instructions: INSTRUCTIONS,
-      // No silent server-side retries: the browser shows a countdown and retries visibly.
-      maxRetries: 0,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `Create a study kit from these ${fileParts.length} file(s): ${parsed.data.files
-                .map((f) => f.name)
-                .join(", ")}.`,
-            },
-            ...fileParts,
-          ],
-        },
-      ],
+    const { kit } = await generateKitWith(geminiProviders(activeKey), {
+      instructions: instructionsFor(input.detailLevel),
+      messages,
     });
 
-    // Count limits and answer-index checks happen here because Gemini can't
-    // take them in the schema; this also gives cards and questions unique ids.
-    const kit = normaliseKit(object);
-
-    if (kit.quiz.length === 0 || kit.flashcards.length === 0) {
-      return jsonError("The model returned an unusable study kit. Please try again.", 502);
-    }
-
     succeeded = true;
-    return Response.json({ kit });
-  } catch (caught) {
-    // Unwrap in case the SDK ever retries internally and wraps the last failure.
-    const error = RetryError.isInstance(caught) ? caught.lastError : caught;
-    // Log message and status only; request details can include file references.
-    console.error(
-      "[generate-study-kit]",
-      APICallError.isInstance(error) ? `${error.statusCode} ${error.message}` : error instanceof Error ? error.message : error,
-    );
-
-    if (LoadAPIKeyError.isInstance(error) || error instanceof MissingApiKeyError) {
-      return jsonError(
-        "Server is missing GOOGLE_GENERATIVE_AI_API_KEY. Add it to .env.local and restart.",
-        500,
-      );
+    if (hash) await setCachedKit(hash, kit);
+    return kitResponse(kit, false);
+  } catch (error) {
+    if (
+      (APICallError.isInstance(error) && isTemporaryStatus(error.statusCode ?? 502)) ||
+      (error instanceof GeminiFilesError && isTemporaryStatus(error.status))
+    ) {
+      keepFiles = true;
     }
-    if (error instanceof InvalidUserKeyError) {
-      return jsonError(error.message, 401, "invalid_key");
-    }
-    if (NoObjectGeneratedError.isInstance(error)) {
-      return jsonError(
-        "The AI couldn't produce a valid study kit from these files. Try clearer or fewer files.",
-        502,
-      );
-    }
-    if (APICallError.isInstance(error)) {
-      const status = error.statusCode ?? 502;
-      if (isTemporary(status)) {
-        keepFiles = true;
-        return status === 429
-          ? jsonError(
-              "Rate limit reached on the AI provider.",
-              429,
-              "rate_limited",
-              parseRetryAfterSeconds(error.responseHeaders, error.responseBody),
-            )
-          : jsonError("The AI provider is having temporary trouble.", 503, "overloaded");
-      }
-      // Only when Google names the key: other 403s (model or project access) are not key problems.
-      if (isInvalidKeyError(`${error.message} ${error.responseBody ?? ""}`)) {
-        return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
-      }
-      if (status === 400 && /schema/i.test(error.message)) {
-        // Our output schema was rejected, not the user's files: a server-side bug.
-        return jsonError("Gemini rejected the study kit format. This is a bug in StudyForge.", 500);
-      }
-      if (status === 400) {
-        return jsonError(
-          "The AI provider rejected the files. Make sure they are valid, readable PDFs or images.",
-          400,
-        );
-      }
-      return jsonError(`AI provider error: ${error.message}`, 502);
-    }
-    if (error instanceof GeminiFilesError) {
-      if (isTemporary(error.status)) {
-        keepFiles = true;
-        return error.status === 429
-          ? jsonError("Rate limit reached on the AI provider.", 429, "rate_limited", error.retryAfterSeconds)
-          : jsonError("The AI provider is having temporary trouble.", 503, "overloaded");
-      }
-      if (error.keyInvalid) {
-        return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
-      }
-      return jsonError(error.message, 502);
-    }
-    return jsonError("Something went wrong while generating your study kit.", 500);
+    return errorResponse(error);
   } finally {
-    // Only kits actually delivered count against the visitor's allowance.
     if (!succeeded) await refund?.();
     // The kit is saved in the browser, so Google's copies aren't needed any more.
     if (key && !keepFiles) {
@@ -330,3 +312,76 @@ export async function POST(request: Request) {
     }
   }
 }
+
+/* ---------------- errors ---------------- */
+
+/** Maps a failure to a response; rate limits and outages are retried by the browser. */
+function errorResponse(error: unknown) {
+  if (!(APICallError.isInstance(error) || error instanceof GeminiFilesError)) {
+    console.error("[generate-study-kit]", error instanceof Error ? error.message : error);
+  }
+
+  if (LoadAPIKeyError.isInstance(error) || error instanceof MissingApiKeyError) {
+    return jsonError(
+      "Server has no AI key configured. Add GROQ_API_KEY, OPENROUTER_API_KEY or GOOGLE_GENERATIVE_AI_API_KEY to .env.local and restart.",
+      500,
+    );
+  }
+  if (error instanceof InvalidUserKeyError) {
+    return jsonError(error.message, 401, "invalid_key");
+  }
+  if (
+    NoObjectGeneratedError.isInstance(error) ||
+    NoOutputGeneratedError.isInstance(error) ||
+    error instanceof UnusableKitError
+  ) {
+    return jsonError(
+      "The AI couldn't produce a valid study kit from this material. Try again, or try clearer or shorter notes.",
+      502,
+    );
+  }
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+    return jsonError(BUSY_MESSAGE, 503, "overloaded");
+  }
+  if (APICallError.isInstance(error)) {
+    const status = error.statusCode ?? 502;
+    if (isTemporaryStatus(status) || status === 413) {
+      return status === 429 || status === 413
+        ? jsonError(
+            BUSY_MESSAGE,
+            429,
+            "rate_limited",
+            parseRetryAfterSeconds(error.responseHeaders, error.responseBody),
+          )
+        : jsonError(BUSY_MESSAGE, 503, "overloaded");
+    }
+    // Only when Google names the key: other 403s (model or project access) are not key problems.
+    if (isInvalidKeyError(`${error.message} ${error.responseBody ?? ""}`)) {
+      return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
+    }
+    if (status === 400 && /schema/i.test(error.message)) {
+      // Our output schema was rejected, not the user's material: a server-side bug.
+      return jsonError("The AI rejected the study kit format. This is a bug in StudyForge.", 500);
+    }
+    if (status === 400) {
+      return jsonError(
+        "The AI provider rejected this material. Make sure files are valid, readable PDFs or images.",
+        400,
+      );
+    }
+    return jsonError(`AI provider error: ${error.message}`, 502);
+  }
+  if (error instanceof GeminiFilesError) {
+    if (isTemporaryStatus(error.status)) {
+      return error.status === 429
+        ? jsonError(BUSY_MESSAGE, 429, "rate_limited", error.retryAfterSeconds)
+        : jsonError(BUSY_MESSAGE, 503, "overloaded");
+    }
+    if (error.keyInvalid) {
+      return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
+    }
+    return jsonError(error.message, 502);
+  }
+  return jsonError("Something went wrong while generating your study kit.", 500);
+}
+

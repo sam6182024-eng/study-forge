@@ -16,6 +16,23 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## AI providers and environment variables
+
+Text kits (pasted notes and PDFs with a text layer) go through a free-tier fallback chain, skipping any
+provider without a key: **Groq** → **OpenRouter (`:free` model)** → **Gemini** → a backup Gemini model.
+Images and scanned PDFs need a model that can see them, so they go to the Gemini models only.
+
+| Variable | Purpose |
+| --- | --- |
+| `GROQ_API_KEY` | Groq free tier (console.groq.com). Optional. `GROQ_MODEL` overrides `llama-3.3-70b-versatile`. |
+| `OPENROUTER_API_KEY` | OpenRouter, free models only. Optional. `OPENROUTER_MODEL` overrides `meta-llama/llama-3.3-70b-instruct:free`. |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini free tier. Needed for images and scanned PDFs. `GEMINI_MODEL` / `GEMINI_BACKUP_MODEL` override the models. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis: per-visitor rate limits and the kit cache. Without them both live in process memory. |
+| `RATE_LIMIT_KITS_PER_HOUR` | Kits per visitor per hour (default 6). Cache hits don't count. |
+
+Generated kits are cached for 30 days under a SHA-256 of the normalised text (or Google's hashes of the
+uploaded files) plus the detail level, so the same notes never cost a second AI call.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

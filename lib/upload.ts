@@ -1,4 +1,4 @@
-import type { StudyKit, UploadedFileRef } from "./schema";
+import type { DetailLevel, StudyKit, UploadedFileRef } from "./schema";
 import { parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "./retry";
 import { FAKE_429_HEADER, takeFake429 } from "./dev-fake-429";
 
@@ -146,11 +146,9 @@ export async function discardUploads(
   }
 }
 
-/** Asks the server to build a study kit from already-uploaded files. */
-export async function generateKit(
-  refs: UploadedFileRef[],
-  userKey: string | null = null,
-): Promise<StudyKit> {
+export type GeneratedKit = { kit: StudyKit; cached: boolean };
+
+async function postGenerate(payload: object, userKey: string | null): Promise<GeneratedKit> {
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   const fakeWait = takeFake429();
   const res = await fetch("/api/generate-study-kit", {
@@ -159,10 +157,29 @@ export async function generateKit(
       ...headers(userKey),
       ...(fakeWait != null ? { [FAKE_429_HEADER]: String(fakeWait) } : {}),
     },
-    body: JSON.stringify({ files: refs }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) throw await errorFrom(res);
-  const json = (await res.json().catch(() => null)) as { kit?: StudyKit } | null;
+  const json = (await res.json().catch(() => null)) as { kit?: StudyKit; cached?: boolean } | null;
   if (!json?.kit) throw new ApiError("The server returned an empty response.", 502, "other", null);
-  return json.kit;
+  return { kit: json.kit, cached: json.cached === true };
+}
+
+/** Asks the server to build a study kit from already-uploaded files. */
+export function generateKit(
+  refs: UploadedFileRef[],
+  detailLevel: DetailLevel,
+  userKey: string | null = null,
+) {
+  return postGenerate({ source: "files", files: refs, detailLevel }, userKey);
+}
+
+/** Asks the server to build a study kit from pasted or extracted text. */
+export function generateKitFromText(
+  text: string,
+  sourceNames: string[],
+  detailLevel: DetailLevel,
+  userKey: string | null = null,
+) {
+  return postGenerate({ source: "text", text, sourceNames, detailLevel }, userKey);
 }

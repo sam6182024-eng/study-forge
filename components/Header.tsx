@@ -20,6 +20,7 @@ import {
 } from "@/lib/store";
 import { dueCards, useToday } from "@/lib/srs";
 import { FormattedText } from "./FormattedText";
+import { ImportButton } from "./ImportButton";
 
 /** " (3 due)" after the card count, or nothing. */
 function dueLabel(count: number) {
@@ -30,9 +31,11 @@ type Props = {
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
+  /** Importing is paused while a kit is being generated. */
+  importDisabled?: boolean;
 };
 
-export function Header({ activeId, onSelect, onNew }: Props) {
+export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
   const theme = useTheme();
   const history = useHistory();
   const today = useToday();
@@ -149,6 +152,15 @@ export function Header({ activeId, onSelect, onNew }: Props) {
                     </li>
                   ))}
                 </ul>
+                <div className="border-t border-line p-2">
+                  <ImportButton
+                    disabled={importDisabled}
+                    onImported={(id) => {
+                      onSelect(id);
+                      setOpen(false);
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>

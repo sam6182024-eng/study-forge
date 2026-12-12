@@ -188,3 +188,14 @@ export const ACCEPTED_MIME_TYPES = [
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 export const MAX_FILES = 10;
+
+/** How much the kit covers: Cram (quick) or Standard (detailed). */
+export const DETAIL_LEVELS = ["cram", "standard"] as const;
+export type DetailLevel = (typeof DETAIL_LEVELS)[number];
+
+/** Longest text a student can paste. */
+export const MAX_PASTE_CHARS = 15_000;
+/** Longest text the API accepts (text extracted from up to MAX_PAGES PDF pages). */
+export const MAX_TEXT_CHARS = 60_000;
+/** Most PDF pages (plus images, one page each) per generation. */
+export const MAX_PAGES = 15;

@@ -14,7 +14,8 @@
  * Requests made with the visitor's own Gemini key are not limited: they spend
  * the visitor's quota, not yours.
  */
-import { Redis } from "@upstash/redis";
+import type { Redis } from "@upstash/redis";
+import { getRedis } from "./redis";
 
 const WINDOW_MS = 60 * 60 * 1000;
 const KEY_PREFIX = "studyforge:rl";
@@ -25,7 +26,7 @@ function envLimit(name: string, fallback: number) {
 }
 
 /** Kits per visitor per hour on the shared key. */
-export const KITS_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_HOUR", 5);
+export const KITS_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_HOUR", 6);
 /** Upload sessions per visitor per hour (guards Google file storage). */
 export const UPLOADS_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_HOUR", 60);
 
@@ -120,11 +121,9 @@ let store: Store | null = null;
 
 function getStore(): Store {
   if (store) return store;
-  // Upstash's own names, or the ones the Vercel Marketplace integration sets.
-  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
-  if (url && token) {
-    store = redisStore(new Redis({ url, token }));
+  const redis = getRedis();
+  if (redis) {
+    store = redisStore(redis);
   } else {
     if (process.env.NODE_ENV === "production") {
       console.warn(

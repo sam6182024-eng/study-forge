@@ -1,19 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, KeyRound, Layers, ListChecks, X } from "lucide-react";
-import type { UploadedFileRef } from "@/lib/schema";
+import { BookOpen, FlaskConical, KeyRound, Layers, ListChecks, X } from "lucide-react";
+import { MAX_TEXT_CHARS, type DetailLevel, type UploadedFileRef } from "@/lib/schema";
 import { quizPercent, saveKit, useHistory } from "@/lib/store";
 import { dueCards, useToday } from "@/lib/srs";
-import { ApiError, discardUploads, generateKit, uploadFiles } from "@/lib/upload";
+import {
+  ApiError,
+  discardUploads,
+  generateKit,
+  generateKitFromText,
+  uploadFiles,
+  type GeneratedKit,
+} from "@/lib/upload";
+import { SAMPLE_KIT, SAMPLE_SOURCE } from "@/lib/sample-kit";
 import { defaultBackoffSeconds, MAX_AUTO_RETRIES } from "@/lib/retry";
 import { getUserKey, setUserKey, useHasUserKey } from "@/lib/user-key";
 import { initFake429FromUrl } from "@/lib/dev-fake-429";
 import { Header } from "./Header";
 import { FormattedText } from "./FormattedText";
-import { ImportButton } from "./ImportButton";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
-import { UploadZone, type PendingFile } from "./UploadZone";
+import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type UploadProgress } from "./Workspace";
 
 /** Number of flashcards due today, shown next to a kit in the sidebar. */
@@ -35,11 +42,59 @@ type RetryWait = { deadline: number; totalSeconds: number; attempt: number };
 /** Shown when automatic retries are used up, or a pasted key is rejected. */
 type Fallback = { message: string; reason: FallbackReason };
 
+/** What the chosen files become: text for the free text models, or files for Gemini to read. */
+type PreparedFiles =
+  | { kind: "text"; text: string; names: string[] }
+  | { kind: "files"; files: File[]; names: string[] };
+
+const isPdf = (f: PendingFile) => f.file.type === "application/pdf";
+
+/** Name saved with the kit, with the page range when only part of a PDF was used. */
+function sourceName(f: PendingFile) {
+  if (!isPdf(f) || typeof f.pages !== "number") return f.file.name;
+  const { from, to } = pageRange(f);
+  return from === 1 && to === f.pages ? f.file.name : `${f.file.name} (pp. ${from}–${to})`;
+}
+
+/**
+ * PDFs with a text layer are sent as text (cheaper, and the free text models
+ * can read it). Images and scanned PDFs are uploaded for Gemini to read, with
+ * PDFs cut down to the chosen pages first.
+ */
+async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
+  const names = files.map(sourceName);
+  const { extractPdfText, slicePdf } = await import("@/lib/pdf-client");
+  if (files.every((f) => isPdf(f) && typeof f.pages === "number")) {
+    const texts: string[] = [];
+    for (const f of files) {
+      const { from, to } = pageRange(f);
+      const text = await extractPdfText(f.file, from, to).catch(() => null);
+      if (text === null) break;
+      texts.push(files.length > 1 ? `=== ${names[texts.length]} ===\n${text}` : text);
+    }
+    const joined = texts.join("\n\n");
+    if (texts.length === files.length && joined.length <= MAX_TEXT_CHARS) {
+      return { kind: "text", text: joined, names };
+    }
+  }
+  const prepared = await Promise.all(
+    files.map(async (f) => {
+      if (!isPdf(f) || typeof f.pages !== "number") return f.file;
+      const { from, to } = pageRange(f);
+      return slicePdf(f.file, from, to).catch(() => f.file);
+    }),
+  );
+  return { kind: "files", files: prepared, names };
+}
+
 export function StudyStudio() {
   const history = useHistory();
   const today = useToday();
   const hasUserKey = useHasUserKey();
   const [files, setFiles] = useState<PendingFile[]>([]);
+  const [mode, setMode] = useState<InputMode>("file");
+  const [text, setText] = useState("");
+  const [detail, setDetail] = useState<DetailLevel>("standard");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState<string>(LOADING_STEPS[0]);
@@ -54,11 +109,12 @@ export function StudyStudio() {
    * retries, plus the key they were uploaded with (they belong to that key's
    * Google project).
    */
-  const kept = useRef<{ refs: UploadedFileRef[]; userKey: string | null } | null>(null);
+  const kept = useRef<{ refs: UploadedFileRef[]; userKey: string | null; names: string[] } | null>(null);
   const autoRetries = useRef(0);
 
   const active = history.find((k) => k.id === activeId) ?? null;
   const busy = isLoading || retryWait !== null;
+  const landing = !active && !busy && !fallback;
   const secondsLeft = retryWait ? Math.max(0, Math.ceil((retryWait.deadline - now) / 1000)) : 0;
 
   /** Gives up the kept uploads and asks the server to delete them from Google. */
@@ -78,35 +134,56 @@ export function StudyStudio() {
     // Uploads made with a different key live in another Google project.
     if (kept.current && kept.current.userKey !== userKey) dropUploads();
     let advance: ReturnType<typeof setTimeout> | undefined;
-    try {
-      let refs = kept.current?.refs;
-      if (!refs) {
-        setLoadingMessage(LOADING_STEPS[0]);
-        // Files go straight from the browser to Google; only references reach our API.
-        refs = await uploadFiles(
-          files.map((f) => f.file),
-          (sent, total) => setUploadProgress({ sent, total }),
-          userKey,
-        );
-        kept.current = { refs, userKey };
-        setUploadProgress(null);
-      }
-      // The model call is one request with no progress events, so move to the
-      // final step after a short wait rather than faking a percentage.
+    // The model call is one request with no progress events, so move to the
+    // final step after a short wait rather than faking a percentage.
+    const generating = () => {
       setLoadingMessage(LOADING_STEPS[1]);
       advance = setTimeout(() => setLoadingMessage(LOADING_STEPS[2]), 5000);
-      const kit = await generateKit(refs, userKey);
+    };
+    try {
+      let result: GeneratedKit;
+      let names: string[];
+      if (mode === "text") {
+        names = ["Pasted notes"];
+        generating();
+        result = await generateKitFromText(text.trim(), names, detail, userKey);
+      } else if (kept.current) {
+        // A retry reuses the files the server kept with Google.
+        names = kept.current.names;
+        generating();
+        result = await generateKit(kept.current.refs, detail, userKey);
+      } else {
+        setLoadingMessage(LOADING_STEPS[0]);
+        const prepared = await prepareFiles(files);
+        names = prepared.names;
+        if (prepared.kind === "text") {
+          generating();
+          result = await generateKitFromText(prepared.text, names, detail, userKey);
+        } else {
+          // Files go straight from the browser to Google; only references reach our API.
+          const refs = await uploadFiles(
+            prepared.files,
+            (sent, total) => setUploadProgress({ sent, total }),
+            userKey,
+          );
+          kept.current = { refs, userKey, names };
+          setUploadProgress(null);
+          generating();
+          result = await generateKit(refs, detail, userKey);
+        }
+      }
 
-      // The server deleted the files after generating.
+      // The server deleted any uploaded files after generating.
       kept.current = null;
       autoRetries.current = 0;
-      const entry = saveKit(
-        kit,
-        files.map((f) => f.file.name),
-      );
+      const entry = saveKit(result.kit, names);
       setActiveId(entry.id);
-      files.forEach((f) => f.previewUrl && URL.revokeObjectURL(f.previewUrl));
-      setFiles([]);
+      if (mode === "text") {
+        setText("");
+      } else {
+        files.forEach((f) => f.previewUrl && URL.revokeObjectURL(f.previewUrl));
+        setFiles([]);
+      }
     } catch (e) {
       const err = e instanceof ApiError ? e : null;
 
@@ -149,7 +226,7 @@ export function StudyStudio() {
 
   /** Fresh start from the Generate button. */
   function generate() {
-    if (files.length === 0 || busy) return;
+    if (inputProblem(mode, files, text) !== null || busy) return;
     autoRetries.current = 0;
     dropUploads();
     void attempt();
@@ -162,8 +239,16 @@ export function StudyStudio() {
     autoRetries.current = 0;
     dropUploads();
     if (!quiet) {
-      setError("Generation cancelled. Your files are still here; press Generate to try again.");
+      setError(
+        `Generation cancelled. Your ${mode === "text" ? "text is" : "files are"} still here; press Generate to try again.`,
+      );
     }
+  }
+
+  /** Opens the built-in sample kit, adding it to the history the first time. */
+  function trySample() {
+    const existing = history.find((k) => k.sourceNames[0] === SAMPLE_SOURCE);
+    showKit(existing ? existing.id : saveKit(SAMPLE_KIT, [SAMPLE_SOURCE]).id);
   }
 
   /** Opening another kit while a retry is pending or the key panel is up ends that generation. */
@@ -211,16 +296,31 @@ export function StudyStudio() {
         activeId={activeId}
         onSelect={showKit}
         onNew={() => showKit(null)}
+        importDisabled={busy}
       />
-      <main className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start">
+      {landing && <Hero onTrySample={trySample} />}
+      <main
+        className={`mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${
+          landing ? "pt-2 pb-6" : "py-6"
+        }`}
+      >
         <aside className="lg:sticky lg:top-22">
-          <UploadZone
+          <InputCard
+            mode={mode}
+            onModeChange={setMode}
             files={files}
             onFilesChange={(next) => {
-              // Kept uploads no longer match the file list.
-              dropUploads();
+              // Kept uploads no longer match the chosen files or pages.
+              const changed =
+                next.length !== files.length ||
+                next.some((f, i) => f.id !== files[i]?.id || f.from !== files[i].from || f.to !== files[i].to);
+              if (changed) dropUploads();
               setFiles(next);
             }}
+            text={text}
+            onTextChange={setText}
+            detail={detail}
+            onDetailChange={setDetail}
             onGenerate={generate}
             loading={busy}
             loadingMessage={retryWait ? `Retrying in ${secondsLeft}s...` : loadingMessage}
@@ -244,10 +344,6 @@ export function StudyStudio() {
               </button>
             </p>
           )}
-          <ImportButton
-            disabled={busy}
-            onImported={showKit}
-          />
           {history.length > 0 && (
             <div className="mt-4 hidden rounded-2xl border border-line bg-surface p-4 lg:block">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -316,7 +412,7 @@ export function StudyStudio() {
           ) : active ? (
             <Workspace key={active.id} saved={active} />
           ) : (
-            <EmptyState />
+            <EmptyState onTrySample={trySample} />
           )}
         </div>
       </main>
@@ -324,20 +420,44 @@ export function StudyStudio() {
   );
 }
 
-function EmptyState() {
+/** Headline and value prop, above the input card on the landing screen. */
+function Hero({ onTrySample }: { onTrySample: () => void }) {
+  return (
+    <section className="mx-auto w-full max-w-7xl px-4 pt-8 pb-4 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="max-w-2xl">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            Forge a study kit from your notes
+          </h1>
+          <p className="mt-2 text-base leading-7 text-muted">
+            Turn a PDF, a photo of your notes or pasted text into a summary, flashcards and a practice
+            exam in about a minute, for free.
+          </p>
+        </div>
+        <button
+          onClick={onTrySample}
+          className="flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm font-medium text-ink transition hover:border-accent"
+        >
+          <FlaskConical className="size-4 text-accent" /> Try Sample Kit
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function EmptyState({ onTrySample }: { onTrySample: () => void }) {
   const features = [
     { icon: BookOpen, title: "Summary", text: "Overview, key takeaways and a glossary of terms." },
     { icon: Layers, title: "Flashcards", text: "Flip cards with keyboard shortcuts and a review pile." },
     { icon: ListChecks, title: "Exam mode", text: "A quiz that saves your score, then parks misses in Review." },
   ];
   return (
-    <section className="flex min-h-[28rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-8 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight">Forge a study kit from your notes</h1>
-      <p className="mt-2 max-w-md text-sm leading-6 text-muted">
-        Drop in lecture slides, textbook PDFs or photos of handwritten notes. StudyForge reads them
-        and builds everything you need to study and self-test.
+    <section className="flex min-h-[26rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-8 text-center">
+      <p className="max-w-md text-sm leading-6 text-muted">
+        Drop in lecture slides, textbook PDFs or photos of handwritten notes, or paste text. StudyForge
+        reads them and builds everything you need to study and self-test.
       </p>
-      <div className="mt-8 grid w-full max-w-2xl gap-3 sm:grid-cols-3">
+      <div className="mt-6 grid w-full max-w-2xl gap-3 sm:grid-cols-3">
         {features.map(({ icon: Icon, title, text }) => (
           <div key={title} className="rounded-xl border border-line bg-surface p-4 text-left">
             <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent">
@@ -348,6 +468,12 @@ function EmptyState() {
           </div>
         ))}
       </div>
+      <button
+        onClick={onTrySample}
+        className="mt-6 text-sm text-accent underline underline-offset-4 hover:opacity-80"
+      >
+        Not ready to upload? Explore the sample kit
+      </button>
     </section>
   );
 }
