@@ -6,6 +6,7 @@ import {
   CircleCheck,
   CircleX,
   ListChecks,
+  MessageCircleQuestion,
   Play,
   Repeat,
   RotateCcw,
@@ -98,10 +99,13 @@ export function QuizTab({
   kitId,
   questions,
   progress,
+  onExplain,
 }: {
   kitId: string | null;
   questions: QuizQuestion[];
   progress?: ExamProgressData;
+  /** Shows "Explain more" on missed questions (saved kits only). */
+  onExplain?: (question: QuizQuestion, picked: number | undefined) => void;
 }) {
   // Null until the student picks how many questions to take.
   const [pool, setPool] = useState<QuizQuestion[] | null>(null);
@@ -235,6 +239,14 @@ export function QuizTab({
                     )}
                     <p className="mt-1 text-good">Correct: <FormattedText text={item.options[item.correctIndex]} /></p>
                     <p className="mt-2 leading-6 text-muted"><FormattedText text={item.explanation} /></p>
+                    {!ok && onExplain && (
+                      <button
+                        onClick={() => onExplain(item, answers[item.id])}
+                        className="mt-2 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs transition hover:bg-surface-2"
+                      >
+                        <MessageCircleQuestion className="size-3.5" /> Explain more
+                      </button>
+                    )}
                   </div>
                 </div>
               </li>
@@ -335,6 +347,14 @@ export function QuizTab({
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                   <RotateCcw className="size-3.5" /> Parked in Review when you finish, so you can retry it.
                 </p>
+              )}
+              {onExplain && (
+                <button
+                  onClick={() => onExplain(q, selected)}
+                  className="mt-3 flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs transition hover:bg-surface-2"
+                >
+                  <MessageCircleQuestion className="size-3.5" /> Still confused? Explain more
+                </button>
               )}
             </>
           )}

@@ -38,6 +38,18 @@ export type PointScore = {
   attemptedAt: number;
 };
 
+/** A question the student asked about the kit, and the answer. */
+export type SavedAnswer = {
+  id: string;
+  question: string;
+  /** What "Explain" was pressed on, shown above the question. */
+  about?: string;
+  answer: string;
+  askedAt: number;
+};
+
+const MAX_ANSWERS = 30;
+
 export type SavedKit = {
   id: string;
   createdAt: number;
@@ -50,6 +62,8 @@ export type SavedKit = {
   mastery?: Record<string, PointScore>;
   /** Flashcard id -> spaced-repetition schedule. Missing = never studied (due now). */
   srs?: Record<string, CardSchedule>;
+  /** Questions asked about this kit, oldest first. */
+  answers?: SavedAnswer[];
 };
 
 export const MASTERY_THRESHOLD = 80;
@@ -227,6 +241,19 @@ export function recordQuizResult(
       return { ...k, quizResult: { ...result, takenAt: attempt.takenAt, history } };
     }),
   );
+}
+
+/** Saves an answered question with the kit (keeping the latest MAX_ANSWERS). */
+export function recordAnswer(kitId: string, entry: SavedAnswer) {
+  writeHistory(
+    readHistory().map((k) =>
+      k.id !== kitId ? k : { ...k, answers: [...(k.answers ?? []), entry].slice(-MAX_ANSWERS) },
+    ),
+  );
+}
+
+export function clearAnswers(kitId: string) {
+  writeHistory(readHistory().map((k) => (k.id !== kitId ? k : { ...k, answers: [] })));
 }
 
 /** Remove questions just answered correctly. Leaves the saved exam score unchanged. */

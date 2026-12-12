@@ -29,6 +29,8 @@ function envLimit(name: string, fallback: number) {
 export const KITS_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_HOUR", 6);
 /** Upload sessions per visitor per hour (guards Google file storage). */
 export const UPLOADS_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_HOUR", 60);
+/** Questions to "Ask your kit" per visitor per hour on the shared keys. Each is a short AI answer. */
+export const QUESTIONS_PER_HOUR = envLimit("RATE_LIMIT_QUESTIONS_PER_HOUR", 30);
 /** New share links per visitor per hour (guards Redis storage). */
 export const SHARES_PER_HOUR = envLimit("RATE_LIMIT_SHARES_PER_HOUR", 20);
 
@@ -142,7 +144,7 @@ function getStore(): Store {
 
 export type LimitCheck = { ok: true } | { ok: false; retryAfterSeconds: number; limit: number };
 
-async function limit(kind: "kit" | "upload" | "share", id: string, max: number, record: boolean) {
+async function limit(kind: "kit" | "upload" | "share" | "question", id: string, max: number, record: boolean) {
   const key = `${KEY_PREFIX}:${kind}:${id}`;
   const now = Date.now();
   const member = record ? `${now}:${crypto.randomUUID()}` : null;
@@ -170,8 +172,21 @@ export async function checkKitAllowance(id: string): Promise<LimitCheck> {
  * a refund for attempts that fail for reasons that aren't the visitor's
  * (Gemini rate limit or outage).
  */
-export async function takeKit(id: string): Promise<LimitCheck & { refund?: () => Promise<void> }> {
-  const { check, key, member } = await limit("kit", id, KITS_PER_HOUR, true);
+export function takeKit(id: string) {
+  return takeRefundable("kit", id, KITS_PER_HOUR);
+}
+
+/** Checks and counts one question to a kit, with a refund for answers that fail. */
+export function takeQuestion(id: string) {
+  return takeRefundable("question", id, QUESTIONS_PER_HOUR);
+}
+
+async function takeRefundable(
+  kind: "kit" | "question",
+  id: string,
+  max: number,
+): Promise<LimitCheck & { refund?: () => Promise<void> }> {
+  const { check, key, member } = await limit(kind, id, max, true);
   if (!check.ok || !member) return check;
   let refunded = false;
   return {

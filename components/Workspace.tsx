@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Layers, ListChecks, LoaderCircle, RotateCcw, Target } from "lucide-react";
+import { BookOpen, Layers, ListChecks, LoaderCircle, MessageCircleQuestion, RotateCcw, Target } from "lucide-react";
 import { examHistory, masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
 import { weakTopics } from "@/lib/insights";
 import { dueCards, useToday } from "@/lib/srs";
@@ -12,12 +12,15 @@ import { ReviewTab } from "./ReviewTab";
 import { MasteryTab } from "./MasteryTab";
 import { ExportButtons } from "./ExportButtons";
 import { FormattedText } from "./FormattedText";
+import { AskPanel, useAsk, type AskOptions } from "./AskPanel";
+import type { QuizQuestion, SummarySection } from "@/lib/schema";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: BookOpen },
   { id: "flashcards", label: "Flashcards", icon: Layers },
   { id: "quiz", label: "Quiz", icon: ListChecks },
-  { id: "mastery", label: "Mastery Points", icon: Target },
+  { id: "ask", label: "Ask", icon: MessageCircleQuestion },
+  { id: "mastery", label: "Mastery", icon: Target },
   { id: "review", label: "Review", icon: RotateCcw },
 ] as const;
 
@@ -25,6 +28,31 @@ export type TabId = (typeof TABS)[number]["id"];
 
 export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; initialTab?: TabId }) {
   const [tab, setTab] = useState<TabId>(initialTab);
+  const asker = useAsk(saved);
+
+  /** Opens the Ask tab and asks straight away. */
+  function explain(question: string, options: AskOptions) {
+    setTab("ask");
+    void asker.ask(question, options);
+  }
+  const explainSection = (section: SummarySection) =>
+    explain(`Explain "${section.heading}" more simply, with an example from my notes.`, {
+      about: section.heading,
+      focus: [section.heading, ...section.bullets.map((b) => `- ${b}`), section.processFlow].filter(Boolean).join("\n"),
+    });
+  const explainQuestion = (q: QuizQuestion, picked: number | undefined) => {
+    const right = q.options[q.correctIndex];
+    const wrong = picked !== undefined && picked !== q.correctIndex ? q.options[picked] : undefined;
+    explain(
+      wrong
+        ? `I answered "${wrong}" but the right answer is "${right}". Explain why, using my notes.`
+        : `Explain why "${right}" is the right answer, using my notes.`,
+      {
+        about: q.question,
+        focus: [q.question, ...q.options.map((o, i) => `${"ABCDEF"[i]}. ${o}`), `Answer: ${right}`, q.explanation].join("\n"),
+      },
+    );
+  };
   const { kit } = saved;
   const dueCount = dueCards(kit.flashcards, saved.srs, useToday()).length;
   const percent = quizPercent(saved.quizResult);
@@ -64,6 +92,10 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
                   : kit.flashcards.length
                 : id === "quiz"
                   ? kit.quiz.length
+                  : id === "ask"
+                    ? asker.pending?.busy
+                      ? "..."
+                      : saved.answers?.length || null
                   : id === "review"
                     ? reviewCount
                     : id === "mastery" && kit.learningPoints.length > 0
@@ -92,7 +124,7 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
         </div>
       </div>
       <div role="tabpanel" className="p-5 sm:p-7 print:p-0 print:pt-2">
-        {tab === "summary" && <SummaryTab summary={kit.summary} />}
+        {tab === "summary" && <SummaryTab summary={kit.summary} onExplain={explainSection} />}
         {tab === "flashcards" && (
           <FlashcardsTab saved={saved} />
         )}
@@ -101,7 +133,9 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
             kitId={saved.id}
             questions={kit.quiz}
             progress={{ attempts: examHistory(saved.quizResult), weak: weakTopics(saved) }}
+            onExplain={explainQuestion}
           />}
+        {tab === "ask" && <AskPanel saved={saved} asker={asker} />}
         {tab === "mastery" && <MasteryTab saved={saved} />}
         {tab === "review" && <ReviewTab saved={saved} />}
       </div>

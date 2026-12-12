@@ -312,3 +312,113 @@ export async function generateKitWith(
   }
   throw lastError;
 }
+
+/* ---------------- short text answers ("Ask your kit") ---------------- */
+
+type AnswerRequest = { instructions: string; prompt: string };
+
+/** One streamed plain-text answer from one provider. Throws on any failure or an empty answer. */
+async function streamAnswer(
+  provider: KitProvider,
+  request: AnswerRequest,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const controller = new AbortController();
+  const stop = (reason: Error) => {
+    if (!controller.signal.aborted) controller.abort(reason);
+  };
+  // Answers are short: a provider gets less time than for a whole kit.
+  const total = setTimeout(() => stop(new StallError("No complete answer within 45s.")), 45_000);
+  let firstOutput = provider.firstOutputMs
+    ? setTimeout(() => stop(new StallError(`No output within ${provider.firstOutputMs! / 1000}s.`)), provider.firstOutputMs)
+    : undefined;
+  const onClientGone = () => stop(new ClientGoneError());
+  if (signal?.aborted) onClientGone();
+  signal?.addEventListener("abort", onClientGone, { once: true });
+
+  try {
+    let streamError: unknown = null;
+    let text = "";
+    const result = streamText({
+      model: provider.model,
+      instructions: request.instructions,
+      prompt: request.prompt,
+      maxRetries: 0,
+      abortSignal: controller.signal,
+      onError: ({ error }) => {
+        streamError ??= error;
+      },
+    });
+    try {
+      for await (const delta of result.textStream) {
+        if (!delta) continue;
+        clearTimeout(firstOutput);
+        firstOutput = undefined;
+        text += delta;
+        onDelta(delta);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    }
+    if (controller.signal.aborted) throw controller.signal.reason;
+    if (streamError) throw streamError;
+    if (!text.trim()) throw new NoOutputGeneratedError({ message: "The model returned an empty answer." });
+    return text;
+  } finally {
+    clearTimeout(total);
+    clearTimeout(firstOutput);
+    signal?.removeEventListener("abort", onClientGone);
+  }
+}
+
+/**
+ * Runs the providers in order until one answers, streaming the text to
+ * `hooks.onPartial` as it arrives (each call gets the new piece of text).
+ * Same cooldowns and resets as kits; no retry on the same provider.
+ */
+export async function answerWith(
+  providers: KitProvider[],
+  request: AnswerRequest,
+  hooks: GenerateHooks = {},
+): Promise<{ text: string; provider: KitProvider["name"]; model: string }> {
+  const noProvider = new Error("No AI provider is configured.");
+  let lastError: unknown = noProvider;
+  const cooling = await coolingDown(providers.filter((p) => p.coolsDown).map(providerKey));
+
+  for (const provider of providers) {
+    if (cooling.has(providerKey(provider))) {
+      if (lastError === noProvider) lastError = new ProvidersBusyError();
+      continue;
+    }
+    let streamed = false;
+    try {
+      const text = await streamAnswer(
+        provider,
+        request,
+        (delta) => {
+          streamed = true;
+          hooks.onPartial?.(delta);
+        },
+        hooks.signal,
+      );
+      return { text, provider: provider.name, model: modelId(provider) };
+    } catch (caught) {
+      const error = RetryError.isInstance(caught) ? caught.lastError : caught;
+      if (error instanceof ClientGoneError) throw error;
+      lastError = error;
+      if (streamed) hooks.onReset?.();
+      console.warn(
+        `[answer] ${provider.name} (${modelId(provider)}) failed:`,
+        APICallError.isInstance(error)
+          ? `${error.statusCode} ${error.message}`
+          : error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : error,
+      );
+      const skipFor = provider.coolsDown ? cooldownSeconds(error) : null;
+      if (skipFor) await coolDown(providerKey(provider), skipFor);
+    }
+  }
+  throw lastError;
+}

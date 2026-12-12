@@ -9,6 +9,8 @@ initBotId({
     { path: "/api/generate-study-kit", method: "POST" },
     // Opens an upload session on the shared Gemini key.
     { path: "/api/uploads", method: "POST" },
+    // Answering a question about a kit spends the free AI quota.
+    { path: "/api/ask", method: "POST" },
     // Writes a shared kit to the database.
     { path: "/api/share", method: "POST" },
   ],

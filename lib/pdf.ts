@@ -319,7 +319,7 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
     w.newPage();
     section("Learning Points");
     w.text(
-      `Work through each objective, then answer its questions. A point counts as mastered at ${MASTERY_THRESHOLD}% or higher in the app's Mastery Points tab.`,
+      `Work through each objective, then answer its questions. A point counts as mastered at ${MASTERY_THRESHOLD}% or higher in the app's Mastery tab.`,
       { size: 10, italic: true, color: MUTED },
     );
     w.space(6);

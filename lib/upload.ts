@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-async function errorFrom(res: Response) {
+export async function errorFrom(res: Response) {
   const json = (await res.json().catch(() => null)) as {
     error?: string;
     code?: ApiErrorCode;
@@ -39,7 +39,7 @@ async function errorFrom(res: Response) {
   );
 }
 
-function headers(userKey: string | null): HeadersInit {
+export function headers(userKey: string | null): HeadersInit {
   return {
     "Content-Type": "application/json",
     ...(userKey ? { [USER_KEY_HEADER]: userKey } : {}),

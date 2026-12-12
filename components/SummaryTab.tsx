@@ -9,12 +9,13 @@ import {
   EyeOff,
   Lightbulb,
   ListTree,
+  MessageCircleQuestion,
   Printer,
   Shuffle,
   Sparkles,
   Tag,
 } from "lucide-react";
-import type { Summary } from "@/lib/schema";
+import type { Summary, SummarySection } from "@/lib/schema";
 import { Paragraphs } from "./Paragraphs";
 import { ClozeContext, FormattedText } from "./FormattedText";
 
@@ -51,7 +52,16 @@ function ProcessFlow({ flow }: { flow: string }) {
 }
 
 /** `draft`: the summary is still being written, so the toolbar and footer are left out. */
-export function SummaryTab({ summary, draft = false }: { summary: Summary; draft?: boolean }) {
+export function SummaryTab({
+  summary,
+  draft = false,
+  onExplain,
+}: {
+  summary: Summary;
+  draft?: boolean;
+  /** Shows an "Explain" button on each section (saved kits only). */
+  onExplain?: (section: SummarySection) => void;
+}) {
   const [hideTerms, setHideTerms] = useState(false);
   // Bumped each time Cloze mode turns on, so every term starts hidden again.
   const [round, setRound] = useState(0);
@@ -122,9 +132,20 @@ export function SummaryTab({ summary, draft = false }: { summary: Summary; draft
             <div className="mt-3 space-y-6 print:mt-1 print:columns-2 print:gap-5 print:space-y-0">
               {summary.sections.map(({ heading, bullets, processFlow }, i) => (
                 <div key={i} className="border-l-2 border-accent/40 pl-4 print:mb-2 print:break-inside-avoid print:border-black/30 print:pl-2">
-                  <h4 className="font-semibold print:text-[9.5pt]">
-                    <FormattedText text={heading} />
-                  </h4>
+                  <div className="flex items-start justify-between gap-3">
+                    <h4 className="font-semibold print:text-[9.5pt]">
+                      <FormattedText text={heading} />
+                    </h4>
+                    {onExplain && !draft && (
+                      <button
+                        onClick={() => onExplain({ heading, bullets, processFlow })}
+                        title="Ask StudyForge to explain this section more simply, using your notes"
+                        className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted transition hover:bg-accent-soft hover:text-ink print:hidden"
+                      >
+                        <MessageCircleQuestion className="size-3.5" /> Explain
+                      </button>
+                    )}
+                  </div>
                   <ul className="mt-2 space-y-1.5 print:mt-0.5 print:space-y-0">
                     {bullets.map((bullet, j) => (
                       <li key={j} className="flex gap-2.5 text-[15px] leading-7 text-ink/90 print:text-[8.5pt] print:leading-snug print:text-black">
