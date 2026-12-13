@@ -125,14 +125,20 @@ export function WeakTopicList({ topics }: { topics: WeakTopic[] }) {
 }
 
 /** This exam's score per topic, weakest first, with the ones under 80% flagged. */
-export function TopicBreakdown({ topics }: { topics: Record<string, TopicScore> }) {
+export function TopicBreakdown({
+  topics,
+  heading = "By topic",
+}: {
+  topics: Record<string, TopicScore>;
+  heading?: string;
+}) {
   const rows = Object.entries(topics)
     .map(([name, s]) => ({ name, ...s, pct: percent(s) }))
     .sort((a, b) => a.pct - b.pct || b.total - a.total);
   if (rows.length === 0) return null;
   return (
     <div className="mt-6 rounded-2xl border border-line bg-bg/50 p-5 text-left">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">By topic</h2>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{heading}</h2>
       <ul className="mt-3 space-y-3">
         {rows.map((r) => {
           const weak = r.pct < MASTERY_THRESHOLD;

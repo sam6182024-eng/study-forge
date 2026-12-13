@@ -22,6 +22,32 @@ import { ExamHistoryChart, TopicBreakdown, WeakTopicList } from "./ExamProgress"
 /** Past exams and weak topics for the setup screen (saved kits only). */
 export type ExamProgressData = { attempts: ExamAttempt[]; weak: WeakTopic[] };
 
+/** Where an exam's results go. A saved kit uses its own; a mock exam spreads them over its kits. */
+export type ExamRecord = {
+  /** A first attempt finished: save the score and park the misses in Review. */
+  result: (final: QuizQuestion[], answers: Record<string, number>) => void;
+  /** A retake of missed questions finished: clear the ones now answered right. */
+  retake: (attemptedIds: string[], stillMissedIds: string[]) => void;
+  /** Removes a reported question for good. False if it can't (a kit keeps at least one). */
+  remove: (questionId: string) => boolean;
+};
+
+function kitRecord(kitId: string): ExamRecord {
+  return {
+    result: (final, answers) => {
+      const missedIds = final.filter((x) => answers[x.id] !== x.correctIndex).map((x) => x.id);
+      recordQuizResult(kitId, {
+        correct: final.length - missedIds.length,
+        total: final.length,
+        missedIds,
+        topics: topicScores(final, answers),
+      });
+    },
+    retake: (attemptedIds, stillMissedIds) => resolveMissed(kitId, attemptedIds, stillMissedIds),
+    remove: (questionId) => removeQuestion(kitId, questionId),
+  };
+}
+
 const LETTERS = "ABCDEF";
 const EXAM_SIZES = [5, 10, 15] as const;
 
@@ -40,21 +66,29 @@ function ExamSetup({
   total,
   onStart,
   progress,
+  options,
+  from,
+  title,
+  defaultSize,
 }: {
   total: number;
   onStart: (count: number) => void;
   progress?: ExamProgressData;
+  options: readonly number[];
+  from: string;
+  title: string;
+  defaultSize: number;
 }) {
-  const sizes: number[] = EXAM_SIZES.filter((n) => n < total);
-  if (total <= EXAM_SIZES[EXAM_SIZES.length - 1]) sizes.push(total);
-  else sizes.push(EXAM_SIZES[EXAM_SIZES.length - 1]);
-  const [count, setCount] = useState(sizes.includes(10) ? 10 : sizes[sizes.length - 1]);
+  const sizes: number[] = options.filter((n) => n < total);
+  if (total <= options[options.length - 1]) sizes.push(total);
+  else sizes.push(options[options.length - 1]);
+  const [count, setCount] = useState(sizes.includes(defaultSize) ? defaultSize : sizes[sizes.length - 1]);
   return (
     <div className="mx-auto max-w-md rounded-2xl border border-line bg-bg/50 p-6 text-center">
       <ListChecks className="mx-auto size-8 text-accent" />
-      <h2 className="mt-3 text-lg font-semibold">Exam mode</h2>
+      <h2 className="mt-3 text-lg font-semibold">{title}</h2>
       <p className="mt-1 text-sm text-muted">
-        How many questions? They&apos;re drawn at random from this kit&apos;s {total}.
+        How many questions? They&apos;re drawn at random from {from} {total}.
       </p>
       <div role="radiogroup" aria-label="Number of questions" className="mt-5 flex justify-center gap-2">
         {sizes.map((n) => (
@@ -70,7 +104,7 @@ function ExamSetup({
             }`}
           >
             {n}
-            {n === total && !(EXAM_SIZES as readonly number[]).includes(n) && (
+            {n === total && !options.includes(n) && (
               <span className="block text-[10px] font-normal uppercase tracking-wider">all</span>
             )}
           </button>
@@ -95,6 +129,7 @@ function ExamSetup({
 /**
  * Exam mode. With a kitId, the score and missed questions are saved (misses
  * go to the Review tab); without one (a shared, read-only kit) nothing is saved.
+ * A mock exam passes its own `record`, `pick` and wording instead.
  */
 export function QuizTab({
   kitId,
@@ -102,6 +137,13 @@ export function QuizTab({
   questions,
   progress,
   onExplain,
+  record,
+  pick = pickQuestions,
+  sizes = EXAM_SIZES,
+  defaultSize = 10,
+  from = "this kit's",
+  title = "Exam mode",
+  titleFor,
 }: {
   kitId: string | null;
   kitTitle: string;
@@ -109,7 +151,19 @@ export function QuizTab({
   progress?: ExamProgressData;
   /** Shows "Explain more" on missed questions (saved kits only). */
   onExplain?: (question: QuizQuestion, picked: number | undefined) => void;
+  /** Where results go, instead of the kit's own. */
+  record?: ExamRecord;
+  /** Chooses `count` of the questions. */
+  pick?: (questions: QuizQuestion[], count: number) => QuizQuestion[];
+  sizes?: readonly number[];
+  defaultSize?: number;
+  /** "this kit's", as in "drawn at random from this kit's 15". */
+  from?: string;
+  title?: string;
+  /** The kit a question came from, when that varies (for reports). */
+  titleFor?: (question: QuizQuestion) => string;
 }) {
+  const saver = record ?? (kitId ? kitRecord(kitId) : null);
   // Null until the student picks how many questions to take.
   const [pool, setPool] = useState<QuizQuestion[] | null>(null);
   const [current, setCurrent] = useState(0);
@@ -133,9 +187,13 @@ export function QuizTab({
       <ExamSetup
         total={questions.length}
         progress={progress}
+        options={sizes}
+        defaultSize={defaultSize}
+        from={from}
+        title={title}
         onStart={(count) => {
           setRound(1);
-          start(pickQuestions(questions, count));
+          start(pick(questions, count));
         }}
       />
     );
@@ -146,18 +204,12 @@ export function QuizTab({
     const missedIds = final
       .filter((x) => answers[x.id] !== x.correctIndex)
       .map((x) => x.id);
-    if (!kitId) {
+    if (!saver) {
       // Read-only kit: nothing to save.
     } else if (round === 1) {
-      recordQuizResult(kitId, {
-        correct: final.length - missedIds.length,
-        total: final.length,
-        missedIds,
-        topics: topicScores(final, answers),
-      });
+      saver.result(final, answers);
     } else {
-      resolveMissed(
-        kitId,
+      saver.retake(
         final.map((x) => x.id),
         missedIds,
       );
@@ -220,6 +272,9 @@ export function QuizTab({
           </div>
         </div>
 
+        {titleFor && (
+          <TopicBreakdown heading="By kit" topics={topicScores(pool.map((x) => ({ ...x, topic: titleFor(x) })), answers)} />
+        )}
         <TopicBreakdown topics={topicScores(pool, answers)} />
 
         <h2 className="mt-8 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -245,6 +300,11 @@ export function QuizTab({
                     <p className="font-medium">
                       {i + 1}. <FormattedText text={item.question} />
                     </p>
+                    {titleFor && (
+                      <p className="mt-0.5 text-xs text-muted">
+                        From <FormattedText text={titleFor(item)} />
+                      </p>
+                    )}
                     {!ok && (
                       <p className="mt-1.5 text-bad">
                         Your answer: <FormattedText text={item.options[answers[item.id]] ?? "—"} />
@@ -356,7 +416,7 @@ export function QuizTab({
                 Why {LETTERS[q.correctIndex]} (<FormattedText text={q.options[q.correctIndex]} />) is right:
               </p>
               <p className="mt-0.5"><FormattedText text={q.explanation} /></p>
-              {kitId && (
+              {saver && (
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                   <RotateCcw className="size-3.5" /> Parked in Review when you finish, so you can retry it.
                 </p>
@@ -377,7 +437,7 @@ export function QuizTab({
       <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
         <ReportProblem
           key={q.id}
-          kitTitle={kitTitle}
+          kitTitle={titleFor?.(q) ?? kitTitle}
           item={{
             kind: "question",
             question: q.question,
@@ -385,7 +445,7 @@ export function QuizTab({
             correctIndex: q.correctIndex,
             explanation: q.explanation,
           }}
-          remove={kitId ? () => removeQuestion(kitId, q.id) : undefined}
+          remove={saver ? () => saver.remove(q.id) : undefined}
           onRemoved={() => dropQuestion(q.id)}
           className="min-w-0 flex-1"
         />

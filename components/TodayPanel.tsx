@@ -36,10 +36,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export function TodayPanel({
   history,
   onOpen,
+  onMock,
   onTrySample,
 }: {
   history: SavedKit[];
   onOpen: (id: string, tab: TabId) => void;
+  onMock: (examKey: string) => void;
   onTrySample: () => void;
 }) {
   const today = useToday();
@@ -82,7 +84,7 @@ export function TodayPanel({
         {today && <StreakBadge streak={streak} studiedToday={studiedToday} />}
       </div>
 
-      <ExamPlans history={history} onOpen={onOpen} />
+      <ExamPlans history={history} onOpen={onOpen} onMock={onMock} />
 
       {todo.length > 0 && (
         <ul className="mt-5 divide-y divide-line rounded-xl border border-line">

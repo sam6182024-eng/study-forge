@@ -373,12 +373,20 @@ export function recordQuizResult(
   kitId: string,
   result: Omit<QuizResult, "takenAt" | "history">,
 ) {
+  recordQuizResults([{ kitId, result }]);
+}
+
+/** Saves an exam taken across several kits (a mock exam): each kit gets its own part. */
+export function recordQuizResults(parts: { kitId: string; result: Omit<QuizResult, "takenAt" | "history"> }[]) {
+  const now = Date.now();
+  const byKit = new Map(parts.map((p) => [p.kitId, p.result]));
   markStudied();
   writeHistory(
     readHistory().map((k) => {
-      if (k.id !== kitId) return k;
+      const result = byKit.get(k.id);
+      if (!result) return k;
       const attempt: ExamAttempt = {
-        takenAt: Date.now(),
+        takenAt: now,
         correct: result.correct,
         total: result.total,
         topics: result.topics,

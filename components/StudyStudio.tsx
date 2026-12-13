@@ -38,6 +38,8 @@ import { FeedbackButton } from "./FeedbackDialog";
 import { SiteLinks } from "./InfoPage";
 import { InstallButton, OfflineBanner } from "./AppShell";
 import { TodayPanel } from "./TodayPanel";
+import { MockExam } from "./MockExam";
+import { examGroups } from "@/lib/exam-plan";
 import { KitDraft } from "./KitDraft";
 import type { KitPreview } from "@/lib/kit-preview";
 
@@ -119,6 +121,8 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
   const [mode, setMode] = useState<InputMode>("file");
   const [text, setText] = useState("");
   const [detail, setDetail] = useState<DetailLevel>("standard");
+  /** The test whose mock exam is open (by its key), shown in place of Today's study. */
+  const [mockKey, setMockKey] = useState<string | null>(null);
   const [styles, setStyles] = useState<KitStyle[]>([]);
   const [focus, setFocus] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -143,6 +147,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
   const autoRetries = useRef(0);
 
   const active = history.find((k) => k.id === activeId) ?? null;
+  const mockGroup = mockKey ? (examGroups(history).find((g) => g.key === mockKey) ?? null) : null;
   const busy = isLoading || retryWait !== null;
   const landing = !active && !busy && !fallback;
   const secondsLeft = retryWait ? Math.max(0, Math.ceil((retryWait.deadline - now) / 1000)) : 0;
@@ -295,6 +300,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
   /** Opening another kit while a retry is pending or the key panel is up ends that generation. */
   function showKit(id: string | null, tab: TabId = "summary") {
     if (retryWait || fallback) cancel(true);
+    setMockKey(null);
     setActiveId(id);
     setView((v) => ({ tab, n: v.n + 1 }));
     window.scrollTo({ top: 0 });
@@ -517,8 +523,18 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
             <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
           ) : active ? (
             <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} />
+          ) : mockGroup ? (
+            <MockExam key={mockGroup.key} group={mockGroup} onClose={() => setMockKey(null)} />
           ) : history.length > 0 ? (
-            <TodayPanel history={history} onOpen={showKit} onTrySample={trySample} />
+            <TodayPanel
+              history={history}
+              onOpen={showKit}
+              onMock={(key) => {
+                setMockKey(key);
+                window.scrollTo({ top: 0 });
+              }}
+              onTrySample={trySample}
+            />
           ) : (
             <EmptyState onTrySample={trySample} />
           )}

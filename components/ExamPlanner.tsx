@@ -29,6 +29,12 @@ const PRACTICE_REASONS: Record<PracticeSuggestion["reason"], string> = {
   final: "One last run before the test.",
 };
 
+const MOCK_REASONS: Record<PracticeSuggestion["reason"], string> = {
+  first: "Questions from every kit, mixed like the real test.",
+  check: "A few days have passed: see how much has stuck.",
+  final: "One last run through everything before the test.",
+};
+
 const smallButton =
   "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition [&_svg]:shrink-0";
 
@@ -39,9 +45,12 @@ const smallButton =
 export function ExamPlans({
   history,
   onOpen,
+  onMock,
 }: {
   history: SavedKit[];
   onOpen: (id: string, tab: TabId) => void;
+  /** Opens a mock exam across a test's kits (by the test's key). */
+  onMock: (examKey: string) => void;
 }) {
   const today = useToday();
   const [editing, setEditing] = useState<ExamGroup | "new" | null>(null);
@@ -59,6 +68,7 @@ export function ExamPlans({
           group={group}
           plan={planFor(group, today)}
           onOpen={onOpen}
+          onMock={() => onMock(group.key)}
           onEdit={() => setEditing(group)}
         />
       ))}
@@ -115,13 +125,18 @@ function ExamCard({
   group,
   plan,
   onOpen,
+  onMock,
   onEdit,
 }: {
   group: ExamGroup;
   plan: ExamPlan;
   onOpen: (id: string, tab: TabId) => void;
+  onMock: () => void;
   onEdit: () => void;
 }) {
+  // With two or more kits, practice exams are mock exams across all of them.
+  const quizKits = group.kits.filter((k) => k.kit.quiz.length > 0).length;
+  const mock = quizKits >= 2;
   const todo = plan.kits.filter((k) => k.due + k.newToday + k.pointsToday > 0);
   const practiceKit = plan.practice && group.kits.find((k) => k.id === plan.practice?.kitId);
   const many = group.kits.length > 1;
@@ -225,20 +240,35 @@ function ExamCard({
             <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
               <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate text-sm font-medium">
-                  Practice exam{many && <>: <FormattedText text={practiceKit.kit.title} /></>}
+                  {mock ? (
+                    `Mock exam: all ${quizKits} kits`
+                  ) : (
+                    <>Practice exam{many && <>: <FormattedText text={practiceKit.kit.title} /></>}</>
+                  )}
                 </p>
-                <p className="text-xs text-muted">{PRACTICE_REASONS[plan.practice.reason]}</p>
+                <p className="text-xs text-muted">
+                  {(mock ? MOCK_REASONS : PRACTICE_REASONS)[plan.practice.reason]}
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => onOpen(practiceKit.id, "quiz")}
+                onClick={mock ? onMock : () => onOpen(practiceKit.id, "quiz")}
                 className={`${smallButton} border border-line bg-surface hover:bg-surface-2`}
               >
-                <ListChecks className="size-4" /> Take exam
+                <ListChecks className="size-4" /> {mock ? "Start mock exam" : "Take exam"}
               </button>
             </li>
           )}
         </ul>
+      )}
+      {mock && !plan.practice && (
+        <button
+          type="button"
+          onClick={onMock}
+          className="mt-3 flex items-center gap-1.5 text-xs text-muted transition hover:text-ink"
+        >
+          <ListChecks className="size-3.5" /> Take a mock exam across all {quizKits} kits
+        </button>
       )}
     </article>
   );
