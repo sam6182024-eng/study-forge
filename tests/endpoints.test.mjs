@@ -117,6 +117,26 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     }
   });
 
+  test("the web app manifest is served and every image in it loads", async () => {
+    const res = await get("/manifest.webmanifest");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /manifest\+json|json/);
+    const m = await res.json();
+    assert.equal(m.id, "/");
+    const images = [...m.icons, ...m.screenshots, ...m.shortcuts.flatMap((s) => s.icons ?? [])];
+    for (const src of new Set(images.map((i) => i.src))) {
+      const img = await get(src);
+      assert.equal(img.status, 200, src);
+      assert.equal(img.headers.get("content-type"), "image/png", src);
+    }
+  });
+
+  test("the service worker is served from the root scope", async () => {
+    const res = await get("/sw.js");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /javascript/);
+  });
+
   test("the contact page has the feedback form", async () => {
     const html = await (await get("/contact", "text/html")).text();
     assert.match(html, /Send feedback/);

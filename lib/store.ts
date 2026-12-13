@@ -121,7 +121,8 @@ const EMPTY: SavedKit[] = [];
 let cachedRaw: string | null = null;
 let cachedHistory: SavedKit[] = EMPTY;
 
-function readHistory(): SavedKit[] {
+/** The saved kits right now (browser only). Components should use useHistory instead. */
+export function readHistory(): SavedKit[] {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(HISTORY_KEY);

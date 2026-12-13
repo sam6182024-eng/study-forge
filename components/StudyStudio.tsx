@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FlaskConical, KeyRound, Layers, ListChecks, X } from "lucide-react";
-import { MAX_TEXT_CHARS, type DetailLevel, type UploadedFileRef } from "@/lib/schema";
-import { quizPercent, saveKit, useHistory } from "@/lib/store";
+import { MAX_PASTE_CHARS, MAX_TEXT_CHARS, type DetailLevel, type UploadedFileRef } from "@/lib/schema";
+import { quizPercent, readHistory, saveKit, useHistory } from "@/lib/store";
+import { LAUNCH_PARAMS, readLaunchParams } from "@/lib/launch-params";
 import { dueCards, useToday } from "@/lib/srs";
 import {
   ApiError,
@@ -44,6 +45,9 @@ function DueBadge({ count }: { count: number }) {
 
 /** Waiting out a 429/503 before the next automatic attempt. */
 type RetryWait = { deadline: number; totalSeconds: number; attempt: number };
+
+/** Chromium's Launch Handler API (window.launchQueue), not yet in TypeScript's DOM types. */
+type LaunchQueue = { setConsumer(consumer: (params: { targetURL?: string }) => void): void };
 
 /** Shown when automatic retries are used up, or a pasted key is rejected. */
 type Fallback = { message: string; reason: FallbackReason };
@@ -262,7 +266,8 @@ export function StudyStudio() {
 
   /** Opens the built-in sample kit, adding it to the history the first time. */
   function trySample() {
-    const existing = history.find((k) => k.sourceNames[0] === SAMPLE_SOURCE);
+    // Read storage directly: on a ?sample launch this runs before `history` has loaded.
+    const existing = readHistory().find((k) => k.sourceNames[0] === SAMPLE_SOURCE);
     showKit(existing ? existing.id : saveKit(SAMPLE_KIT, [SAMPLE_SOURCE]).id);
   }
 
@@ -278,15 +283,36 @@ export function StudyStudio() {
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   useEffect(() => initFake429FromUrl(), []);
 
-  // "Save to my kits" on a shared link lands here with ?open=<id>.
+  // Launch links: ?open=<id> from a shared kit, ?sample from the app shortcut, and text shared
+  // to the installed app (see lib/launch-params.ts).
+  const trySampleRef = useRef(trySample);
   useEffect(() => {
+    trySampleRef.current = trySample;
+  });
+  useEffect(() => {
+    function applyLaunch(href: string) {
+      const launch = readLaunchParams(new URL(href).searchParams, MAX_PASTE_CHARS);
+      if (launch?.kind === "open") setActiveId(launch.id);
+      else if (launch?.kind === "sample") trySampleRef.current();
+      else if (launch?.kind === "shared") {
+        setMode("text");
+        setText(launch.text);
+      }
+    }
+
     const url = new URL(window.location.href);
-    const open = url.searchParams.get("open");
-    if (!open) return;
-    url.searchParams.delete("open");
-    window.history.replaceState(null, "", url);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL after hydration
-    setActiveId(open);
+    if (LAUNCH_PARAMS.some((name) => url.searchParams.has(name))) {
+      applyLaunch(url.href);
+      for (const name of LAUNCH_PARAMS) url.searchParams.delete(name);
+      window.history.replaceState(null, "", url);
+    }
+
+    // The manifest's launch_handler focuses an open window instead of reloading it, so a
+    // shortcut or share into an open app arrives here (Chromium's Launch Handler API).
+    const launchQueue = (window as { launchQueue?: LaunchQueue }).launchQueue;
+    launchQueue?.setConsumer((params) => {
+      if (params.targetURL) applyLaunch(params.targetURL);
+    });
   }, []);
 
   // Clean up kept uploads if the tab closes mid-retry.
