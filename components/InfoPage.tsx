@@ -29,17 +29,24 @@ export function InfoPage({ title, children }: { title: string; children: React.R
   );
 }
 
-/** About · Privacy, shown at the foot of every page. */
+const FOOT_LINKS = [
+  { href: "/about", label: "About" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/contact", label: "Contact" },
+];
+
+/** About · Privacy · Contact, shown at the foot of every page. */
 export function SiteLinks() {
   return (
     <nav aria-label="Site" className="pb-8 text-center text-sm text-muted print:hidden">
-      <Link href="/about" className="rounded px-2 py-2 underline-offset-4 hover:text-ink hover:underline">
-        About
-      </Link>
-      <span aria-hidden="true">·</span>
-      <Link href="/privacy" className="rounded px-2 py-2 underline-offset-4 hover:text-ink hover:underline">
-        Privacy
-      </Link>
+      {FOOT_LINKS.map(({ href, label }, i) => (
+        <span key={href}>
+          {i > 0 && <span aria-hidden="true">·</span>}
+          <Link href={href} className="rounded px-2 py-2 underline-offset-4 hover:text-ink hover:underline">
+            {label}
+          </Link>
+        </span>
+      ))}
     </nav>
   );
 }

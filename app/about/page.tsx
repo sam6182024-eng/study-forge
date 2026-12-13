@@ -52,8 +52,8 @@ export default function AboutPage() {
 
       <h2>Contact</h2>
       <p>
-        Ideas, bugs or questions: use <strong>Send feedback</strong> at the bottom of the{" "}
-        <Link href="/">StudyForge home page</Link>. To see what happens to your files, read the{" "}
+        Ideas, bugs or questions: send a message from the <Link href="/contact">contact page</Link>. To see what
+        happens to your files, read the{" "}
         <Link href="/privacy">privacy page</Link>.
       </p>
     </InfoPage>

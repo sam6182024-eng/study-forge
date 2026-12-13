@@ -24,6 +24,7 @@ export const SITE_PAGES = [
   { path: "/", name: "Home", text: "the app: make a study kit from your notes" },
   { path: "/about", name: "About", text: "what StudyForge does and how it works" },
   { path: "/privacy", name: "Privacy", text: "what happens to your files and notes" },
+  { path: "/contact", name: "Contact", text: "send feedback or report a bug" },
 ] as const;
 
 /** JSON-LD for the home page: it's a free web app. */

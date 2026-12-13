@@ -83,7 +83,7 @@ export default function PrivacyPage() {
 
       <h2>Questions</h2>
       <p>
-        Use <strong>Send feedback</strong> on the <Link href="/">StudyForge home page</Link>. You can also read{" "}
+        Send a message from the <Link href="/contact">contact page</Link>. You can also read{" "}
         <Link href="/about">about StudyForge</Link>.
       </p>
     </InfoPage>

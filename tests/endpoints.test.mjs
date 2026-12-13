@@ -79,7 +79,7 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     const body = await res.text();
     assert.match(body, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 3);
+    assert.equal(locs.length, 4);
     for (const loc of locs) {
       // The sitemap holds production URLs; fetch the same paths on the site under test.
       const path = new URL(loc).pathname;
@@ -99,11 +99,27 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     assert.ok(ld.keywords);
   });
 
-  test("/about and /privacy load with their own canonical links", async () => {
-    for (const path of ["/about", "/privacy"]) {
+  test("/about, /privacy and /contact load with their own canonical links", async () => {
+    for (const path of ["/about", "/privacy", "/contact"]) {
       const res = await get(path, "text/html");
       assert.equal(res.status, 200, path);
       assert.match(await res.text(), new RegExp(`<link rel="canonical" href="[^"]+${path}"`));
     }
+  });
+
+  test("the trust pages each have at least 500 characters of text", async () => {
+    // Agent-readiness checks (Is Agentic) want real About, Contact and Privacy pages.
+    for (const path of ["/about", "/privacy", "/contact"]) {
+      const html = await (await get(path, "text/html")).text();
+      const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? "";
+      const text = main.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/g, "x").replace(/\s+/g, " ").trim();
+      assert.ok(text.length >= 500, `${path} has ${text.length} characters`);
+    }
+  });
+
+  test("the contact page has the feedback form", async () => {
+    const html = await (await get("/contact", "text/html")).text();
+    assert.match(html, /Send feedback/);
+    assert.match(html, /<dialog[^>]+aria-labelledby="feedback-title"/);
   });
 });
