@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FlaskConical, KeyRound, Layers, ListChecks, X } from "lucide-react";
-import { MAX_PASTE_CHARS, MAX_TEXT_CHARS, type DetailLevel, type UploadedFileRef } from "@/lib/schema";
+import {
+  cleanFocus,
+  MAX_PASTE_CHARS,
+  MAX_TEXT_CHARS,
+  type DetailLevel,
+  type KitStyle,
+  type UploadedFileRef,
+} from "@/lib/schema";
 import { quizPercent, readHistory, saveKit, useHistory } from "@/lib/store";
 import { LAUNCH_PARAMS, readLaunchParams } from "@/lib/launch-params";
 import { useReminderSync } from "@/lib/reminders";
@@ -16,6 +23,7 @@ import {
   generateKitFromText,
   uploadFiles,
   type GeneratedKit,
+  type KitSettings,
 } from "@/lib/upload";
 import { SAMPLE_KIT, SAMPLE_SOURCE } from "@/lib/sample-kit";
 import { defaultBackoffSeconds, MAX_AUTO_RETRIES } from "@/lib/retry";
@@ -111,6 +119,8 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
   const [mode, setMode] = useState<InputMode>("file");
   const [text, setText] = useState("");
   const [detail, setDetail] = useState<DetailLevel>("standard");
+  const [styles, setStyles] = useState<KitStyle[]>([]);
+  const [focus, setFocus] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   /** The tab a kit opens on; `n` changes on every open so the workspace starts fresh. */
   const [view, setView] = useState<{ tab: TabId; n: number }>({ tab: "summary", n: 0 });
@@ -163,25 +173,26 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
       setLoadingMessage(LOADING_STEPS[1]);
       advance = setTimeout(() => setLoadingMessage(LOADING_STEPS[2]), 5000);
     };
+    const settings: KitSettings = { detailLevel: detail, styles, focus: cleanFocus(focus) };
     try {
       let result: GeneratedKit;
       let names: string[];
       if (mode === "text") {
         names = ["Pasted notes"];
         generating();
-        result = await generateKitFromText(text.trim(), names, detail, userKey, setPreview);
+        result = await generateKitFromText(text.trim(), names, settings, userKey, setPreview);
       } else if (kept.current) {
         // A retry reuses the files the server kept with Google.
         names = kept.current.names;
         generating();
-        result = await generateKit(kept.current.refs, detail, userKey, setPreview);
+        result = await generateKit(kept.current.refs, settings, userKey, setPreview);
       } else {
         setLoadingMessage(LOADING_STEPS[0]);
         const prepared = await prepareFiles(files);
         names = prepared.names;
         if (prepared.kind === "text") {
           generating();
-          result = await generateKitFromText(prepared.text, names, detail, userKey, setPreview);
+          result = await generateKitFromText(prepared.text, names, settings, userKey, setPreview);
         } else {
           // Files go straight from the browser to Google; only references reach our API.
           const refs = await uploadFiles(
@@ -192,7 +203,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
           kept.current = { refs, userKey, names };
           setUploadProgress(null);
           generating();
-          result = await generateKit(refs, detail, userKey, setPreview);
+          result = await generateKit(refs, settings, userKey, setPreview);
         }
       }
 
@@ -204,6 +215,8 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
       if (readHistory().length >= 2) requestSignInPrompt("second-kit");
       setActiveId(entry.id);
       setView((v) => ({ tab: "summary", n: v.n + 1 }));
+      // A focus belongs to the notes it was for; styles are a preference, so they stay.
+      setFocus("");
       if (mode === "text") {
         setText("");
       } else {
@@ -400,6 +413,10 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
             onTextChange={setText}
             detail={detail}
             onDetailChange={setDetail}
+            styles={styles}
+            onStylesChange={setStyles}
+            focus={focus}
+            onFocusChange={setFocus}
             onGenerate={generate}
             loading={busy}
             loadingMessage={

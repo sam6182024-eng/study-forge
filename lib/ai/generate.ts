@@ -27,7 +27,7 @@ import {
   type LanguageModel,
   type ModelMessage,
 } from "ai";
-import { normaliseKit, studyKitSchema, type DetailLevel, type StudyKit } from "@/lib/schema";
+import { normaliseKit, studyKitSchema, type DetailLevel, type KitOptions, type StudyKit } from "@/lib/schema";
 import { jsonModeInstructions } from "./prompt";
 import { coolDown, coolingDown, cooldownSeconds } from "./cooldown";
 
@@ -181,7 +181,13 @@ export class UnusableKitError extends Error {
   }
 }
 
-type KitRequest = { instructions: string; messages: ModelMessage[]; detailLevel: DetailLevel };
+type KitRequest = {
+  instructions: string;
+  messages: ModelMessage[];
+  detailLevel: DetailLevel;
+  /** Recorded on the kit; the instructions already carry them. */
+  options?: KitOptions;
+};
 
 export type GenerateHooks = {
   /** Each partial answer as it streams in (the model's raw partial JSON). */
@@ -245,7 +251,7 @@ async function streamKit(
 
     // Count limits and answer-index checks happen here because the schema
     // can't carry them; this also gives items unique ids.
-    const kit = normaliseKit(await result.output, request.detailLevel);
+    const kit = normaliseKit(await result.output, request.detailLevel, request.options);
     if (kit.quiz.length < MIN_QUIZ || kit.flashcards.length < MIN_FLASHCARDS) {
       throw new UnusableKitError();
     }

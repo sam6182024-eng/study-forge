@@ -8,7 +8,14 @@
  */
 import { createHash } from "node:crypto";
 import { getRedis } from "./redis";
-import { storedKitSchema, upgradeStoredKit, type DetailLevel, type StudyKit } from "./schema";
+import {
+  NO_KIT_OPTIONS,
+  storedKitSchema,
+  upgradeStoredKit,
+  type DetailLevel,
+  type KitOptions,
+  type StudyKit,
+} from "./schema";
 
 /** Bump when the kit format or prompt changes, so old cached kits aren't served. */
 const CACHE_VERSION = "v2";
@@ -27,18 +34,31 @@ function sha256(input: string) {
   return createHash("sha256").update(input).digest("hex");
 }
 
+/**
+ * The part of a cache key for the kit's style and focus. Empty without them, so
+ * kits made the usual way keep the keys they always had.
+ */
+function optionsKey({ styles, focus }: KitOptions) {
+  if (!styles.length && !focus) return "";
+  return `+${styles.join(",")}+${normaliseText(focus)}`;
+}
+
 /** Cache key for pasted or extracted text. */
-export function textCacheKey(text: string, detail: DetailLevel) {
-  return sha256(`${CACHE_VERSION}|text|${detail}|${normaliseText(text)}`);
+export function textCacheKey(text: string, detail: DetailLevel, options: KitOptions = NO_KIT_OPTIONS) {
+  return sha256(`${CACHE_VERSION}|text|${detail}${optionsKey(options)}|${normaliseText(text)}`);
 }
 
 /**
  * Cache key for uploaded files, from the SHA-256 hashes Google computed for
  * them (so a client can't claim someone else's hash). Null if any is missing.
  */
-export function filesCacheKey(fileHashes: (string | undefined)[], detail: DetailLevel) {
+export function filesCacheKey(
+  fileHashes: (string | undefined)[],
+  detail: DetailLevel,
+  options: KitOptions = NO_KIT_OPTIONS,
+) {
   if (fileHashes.length === 0 || fileHashes.some((h) => !h)) return null;
-  return sha256(`${CACHE_VERSION}|files|${detail}|${[...fileHashes].sort().join(",")}`);
+  return sha256(`${CACHE_VERSION}|files|${detail}${optionsKey(options)}|${[...fileHashes].sort().join(",")}`);
 }
 
 export async function getCachedKit(hash: string): Promise<StudyKit | null> {

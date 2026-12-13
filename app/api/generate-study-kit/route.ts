@@ -16,6 +16,12 @@ import {
   MAX_TEXT_CHARS,
   MAX_TOTAL_BYTES,
   type DetailLevel,
+  type KitOptions,
+  type KitStyle,
+  cleanFocus,
+  cleanStyles,
+  KIT_STYLES,
+  MAX_FOCUS_CHARS,
   type StudyKit,
 } from "@/lib/schema";
 import {
@@ -36,7 +42,7 @@ import { describeWait, kitCount, takeKit } from "@/lib/visitor-limit";
 import { limitKey } from "@/lib/limit-key";
 import { countEvent } from "@/lib/stats";
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
-import { instructionsFor, textPrompt } from "@/lib/ai/prompt";
+import { focusReminder, instructionsFor, textPrompt } from "@/lib/ai/prompt";
 import {
   ClientGoneError,
   generateKitWith,
@@ -54,10 +60,19 @@ import { KIT_STREAM_TYPE, previewFromPartial, type KitStreamEvent } from "@/lib/
 export const maxDuration = 300;
 
 const detailLevel = z.enum(DETAIL_LEVELS).default("standard");
+const styles = z.array(z.enum(KIT_STYLES)).max(KIT_STYLES.length).default([]).transform(cleanStyles);
+const focus = z
+  .string()
+  .trim()
+  .max(MAX_FOCUS_CHARS, `Keep "Focus on" to ${MAX_FOCUS_CHARS} characters.`)
+  .default("")
+  .transform(cleanFocus);
 
 const filesRequest = z.object({
   source: z.literal("files"),
   detailLevel,
+  styles,
+  focus,
   files: z
     .array(
       z.object({
@@ -73,6 +88,8 @@ const filesRequest = z.object({
 const textRequest = z.object({
   source: z.literal("text"),
   detailLevel,
+  styles,
+  focus,
   text: z
     .string()
     .trim()
@@ -82,6 +99,11 @@ const textRequest = z.object({
 });
 
 const requestSchema = z.discriminatedUnion("source", [filesRequest, textRequest]);
+
+/** The kit's style and focus, from a validated request. */
+function optionsOf(input: { styles: KitStyle[]; focus: string }): KitOptions {
+  return { styles: input.styles, focus: input.focus };
+}
 
 type ErrorBody = { error: string; code: ApiErrorCode; retryAfterSeconds: number | null };
 
@@ -188,7 +210,7 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
 
     // Same notes at the same detail level: answer from the cache at zero cost
     // (and without counting against the hourly allowance).
-    hash = textCacheKey(input.text, input.detailLevel);
+    hash = textCacheKey(input.text, input.detailLevel, optionsOf(input));
     const cached = await getCachedKit(hash);
     if (cached) return kitResponse(cached, true);
 
@@ -212,9 +234,10 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
       const { kit, provider, model } = await generateKitWith(
         providers,
         {
-          instructions: instructionsFor(input.detailLevel),
-          messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames) }],
+          instructions: instructionsFor(input.detailLevel, optionsOf(input)),
+          messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames, input.focus) }],
           detailLevel: input.detailLevel,
+          options: optionsOf(input),
         },
         hooks,
       );
@@ -292,6 +315,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     hash = filesCacheKey(
       uploaded.map((f) => f.sha256Hash),
       input.detailLevel,
+      optionsOf(input),
     );
     const cached = hash ? await getCachedKit(hash) : null;
     if (cached) return early(kitResponse(cached, true));
@@ -318,7 +342,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
             type: "text",
             text: `Create a study kit from these ${fileParts.length} file(s): ${refs
               .map((f) => f.name)
-              .join(", ")}.`,
+              .join(", ")}.${focusReminder(input.focus)}`,
           },
           ...fileParts,
         ],
@@ -336,7 +360,12 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     async (hooks) => {
       const { kit } = await generateKitWith(
         geminiProviders(activeKey),
-        { instructions: instructionsFor(input.detailLevel), messages, detailLevel: input.detailLevel },
+        {
+          instructions: instructionsFor(input.detailLevel, optionsOf(input)),
+          messages,
+          detailLevel: input.detailLevel,
+          options: optionsOf(input),
+        },
         hooks,
       );
       return kit;

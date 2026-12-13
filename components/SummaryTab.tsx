@@ -15,7 +15,7 @@ import {
   Sparkles,
   Tag,
 } from "lucide-react";
-import type { Summary, SummarySection } from "@/lib/schema";
+import { KIT_STYLE_LABELS, type Summary, type SummarySection } from "@/lib/schema";
 import { Paragraphs } from "./Paragraphs";
 import { ClozeContext, FormattedText } from "./FormattedText";
 
@@ -76,6 +76,16 @@ export function SummaryTab({
           {summary.detailLevel && (
             <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
               {summary.detailLevel === "cram" ? "Cram (quick)" : "Standard (detailed)"}
+            </span>
+          )}
+          {summary.styles?.map((style) => (
+            <span key={style} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
+              {KIT_STYLE_LABELS[style]}
+            </span>
+          ))}
+          {summary.focus && (
+            <span className="max-w-full truncate rounded-full bg-surface-2 px-2.5 py-1 text-xs text-muted">
+              Focus: {summary.focus}
             </span>
           )}
           <div className="ml-auto flex flex-wrap gap-2">

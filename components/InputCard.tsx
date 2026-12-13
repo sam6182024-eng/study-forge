@@ -18,7 +18,9 @@ import {
   MAX_PASTE_CHARS,
   MAX_TOTAL_BYTES,
   type DetailLevel,
+  type KitStyle,
 } from "@/lib/schema";
+import { KitOptionsPanel } from "@/components/KitOptionsPanel";
 
 export type PendingFile = {
   id: string;
@@ -81,6 +83,10 @@ type Props = {
   onTextChange: (text: string) => void;
   detail: DetailLevel;
   onDetailChange: (detail: DetailLevel) => void;
+  styles: KitStyle[];
+  onStylesChange: (styles: KitStyle[]) => void;
+  focus: string;
+  onFocusChange: (focus: string) => void;
   onGenerate: () => void;
   loading: boolean;
   loadingMessage?: string;
@@ -114,6 +120,10 @@ export function InputCard({
   onTextChange,
   detail,
   onDetailChange,
+  styles,
+  onStylesChange,
+  focus,
+  onFocusChange,
   onGenerate,
   loading,
   loadingMessage,
@@ -425,6 +435,14 @@ export function InputCard({
           ))}
         </div>
       </fieldset>
+
+      <KitOptionsPanel
+        styles={styles}
+        onStylesChange={onStylesChange}
+        focus={focus}
+        onFocusChange={onFocusChange}
+        disabled={loading}
+      />
 
       {error && (
         <p

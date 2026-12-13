@@ -4,6 +4,37 @@ import { z } from "zod";
 export const DETAIL_LEVELS = ["cram", "standard"] as const;
 export type DetailLevel = (typeof DETAIL_LEVELS)[number];
 
+/** Optional ways to steer a kit. Each is a fixed, tested prompt (see lib/ai/prompt.ts). */
+export const KIT_STYLES = ["simple", "examples", "exam"] as const;
+export type KitStyle = (typeof KIT_STYLES)[number];
+export const KIT_STYLE_LABELS: Record<KitStyle, string> = {
+  simple: "Explain simply",
+  examples: "More examples",
+  exam: "Exam focus",
+};
+
+/** "Focus on": what to cover, such as "chapter 3". Short on purpose: a topic, not instructions. */
+export const MAX_FOCUS_CHARS = 80;
+
+/** How a kit is made beyond its detail level. Empty means "the whole material, default style". */
+export type KitOptions = { styles: KitStyle[]; focus: string };
+export const NO_KIT_OPTIONS: KitOptions = { styles: [], focus: "" };
+
+/** Known styles only, each once, in a fixed order (so the same choice gives the same cache key). */
+export function cleanStyles(styles: readonly string[]): KitStyle[] {
+  return KIT_STYLES.filter((s) => styles.includes(s));
+}
+
+/** One line of plain text: no control characters, quotes, brackets or angle brackets, at most MAX_FOCUS_CHARS. */
+export function cleanFocus(focus: string) {
+  return focus
+    .replace(/[\u0000-\u001f\u007f"`<>{}[\]\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_FOCUS_CHARS)
+    .trim();
+}
+
 // Gemini refuses schemas with "too many states". Array length limits, number
 // bounds and long descriptions all add states, so the schema sent to Gemini
 // has none of them and short descriptions; the detailed guidance lives in the
@@ -74,6 +105,10 @@ export type ConfusedTerms = z.infer<typeof confusedTermSchema>;
 /** The summary as saved: generated fields, plus the detail level and fields older kits used. */
 export type Summary = GeneratedKit["summary"] & {
   detailLevel?: DetailLevel;
+  /** Styles the kit was made with, if any. */
+  styles?: KitStyle[];
+  /** What the kit focuses on, if the student said. */
+  focus?: string;
   /** Kits made before the TL;DR format: 3-5 overview paragraphs. */
   overview?: string;
   /** Kits made before the TL;DR format: key takeaways. */
@@ -135,15 +170,21 @@ function cleanFlow(flow: string) {
 /**
  * Cleans up a freshly generated kit: trims every list to KIT_LIMITS, drops
  * malformed quiz questions and empty items, gives cards and questions fresh
- * unique ids, and records the detail level it was made at.
+ * unique ids, and records the detail level (and any style or focus) it was made with.
  */
-export function normaliseKit(kit: GeneratedKit, detailLevel: DetailLevel): StudyKit {
+export function normaliseKit(
+  kit: GeneratedKit,
+  detailLevel: DetailLevel,
+  options: KitOptions = NO_KIT_OPTIONS,
+): StudyKit {
   const { summary } = kit;
   return normaliseLearningPoints({
     ...kit,
     summary: {
       tldr: summary.tldr.trim(),
       detailLevel,
+      ...(options.styles.length ? { styles: options.styles } : {}),
+      ...(options.focus ? { focus: options.focus } : {}),
       sections: summary.sections
         .map((s) => ({
           heading: s.heading.trim(),
@@ -190,6 +231,8 @@ export const storedKitSchema = z.object({
   summary: z.object({
     tldr: z.string().default(""),
     detailLevel: z.enum(DETAIL_LEVELS).optional(),
+    styles: z.array(z.enum(KIT_STYLES)).max(KIT_STYLES.length).optional(),
+    focus: z.string().max(MAX_FOCUS_CHARS).optional(),
     overview: z.string().optional(),
     keyPoints: z.array(z.string()).optional(),
     sections: z

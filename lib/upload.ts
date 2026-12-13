@@ -1,4 +1,4 @@
-import type { DetailLevel, StudyKit, UploadedFileRef } from "./schema";
+import type { DetailLevel, KitOptions, StudyKit, UploadedFileRef } from "./schema";
 import { parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "./retry";
 import { FAKE_429_HEADER, takeFake429 } from "./dev-fake-429";
 import { KIT_STREAM_TYPE, type KitPreview, type KitStreamEvent } from "./kit-preview";
@@ -213,23 +213,26 @@ async function postGenerate(payload: object, userKey: string | null, onPreview?:
   return { kit: json.kit, cached: json.cached === true };
 }
 
+/** How the kit should be made: detail level, plus any style and focus. */
+export type KitSettings = KitOptions & { detailLevel: DetailLevel };
+
 /** Asks the server to build a study kit from already-uploaded files. */
 export function generateKit(
   refs: UploadedFileRef[],
-  detailLevel: DetailLevel,
+  settings: KitSettings,
   userKey: string | null = null,
   onPreview?: PreviewHandler,
 ) {
-  return postGenerate({ source: "files", files: refs, detailLevel }, userKey, onPreview);
+  return postGenerate({ source: "files", files: refs, ...settings }, userKey, onPreview);
 }
 
 /** Asks the server to build a study kit from pasted or extracted text. */
 export function generateKitFromText(
   text: string,
   sourceNames: string[],
-  detailLevel: DetailLevel,
+  settings: KitSettings,
   userKey: string | null = null,
   onPreview?: PreviewHandler,
 ) {
-  return postGenerate({ source: "text", text, sourceNames, detailLevel }, userKey, onPreview);
+  return postGenerate({ source: "text", text, sourceNames, ...settings }, userKey, onPreview);
 }
