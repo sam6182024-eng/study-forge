@@ -396,7 +396,7 @@ function ExamForm({
           className="mt-1.5 block w-full rounded-lg border border-line bg-bg/60 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="text-sm font-medium">Kits it covers</legend>
         <ul className="mt-1.5 max-h-56 divide-y divide-line overflow-y-auto rounded-lg border border-line">
           {history.map((saved) => {

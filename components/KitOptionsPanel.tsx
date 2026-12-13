@@ -53,7 +53,7 @@ export function KitOptionsPanel({
 
       {open && (
         <div id={`${id}-panel`} className="mt-2.5 space-y-3">
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="text-xs font-medium text-muted">Style</legend>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {KIT_STYLES.map((style) => {

@@ -60,7 +60,7 @@ export function FlashcardsTab({ saved }: { saved: SavedKit }) {
               setMode(opt.value);
               setSession((s) => s + 1);
             }}
-            className={`flex-1 rounded-md px-3 py-1.5 whitespace-nowrap transition sm:flex-none ${
+            className={`min-w-0 flex-1 rounded-md px-2 py-1.5 leading-snug transition min-[400px]:px-3 sm:flex-none sm:whitespace-nowrap ${
               mode === opt.value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
             }`}
           >
@@ -269,12 +269,12 @@ function DueSession({
             Show answer
           </button>
         ) : (
-          <div className="flex gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 min-[360px]:grid-cols-4 sm:flex sm:w-auto">
             {RATINGS.map(({ rating, label, style }) => (
               <button
                 key={rating}
                 onClick={() => rate(rating)}
-                className={`flex flex-col items-center rounded-lg border px-4 py-1.5 text-sm font-medium transition ${style}`}
+                className={`flex flex-col items-center rounded-lg border px-2 py-1.5 text-sm font-medium transition sm:px-4 ${style}`}
               >
                 {label}
                 <span className="text-xs font-normal tabular-nums opacity-80">

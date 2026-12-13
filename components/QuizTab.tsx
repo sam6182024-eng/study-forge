@@ -447,7 +447,7 @@ export function QuizTab({
           }}
           remove={saver ? () => saver.remove(q.id) : undefined}
           onRemoved={() => dropQuestion(q.id)}
-          className="min-w-0 flex-1"
+          className="min-w-0 flex-[1_1_9rem]"
         />
         <button
           disabled={!answered}

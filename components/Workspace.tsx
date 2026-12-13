@@ -133,7 +133,7 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
                   <Icon className="size-5 sm:size-4" />
                   {waiting && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent sm:hidden" />}
                 </span>
-                <span className="sm:hidden">{short}</span>
+                <span className="max-[339px]:sr-only sm:hidden">{short}</span>
                 <span className="hidden sm:inline">{label}</span>
                 {count !== null && (
                   <>

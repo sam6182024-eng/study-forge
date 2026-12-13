@@ -404,7 +404,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
       <SignInPrompt enabled={accounts} />
       {landing && <Hero onTrySample={trySample} />}
       <main
-        className={`mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${
+        className={`mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${
           landing ? "pt-2 pb-6" : "py-6"
         } print:block print:max-w-none print:p-0`}
       >

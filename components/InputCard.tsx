@@ -235,7 +235,7 @@ export function InputCard({
             aria-controls={mode === id ? "input-panel" : undefined}
             disabled={loading}
             onClick={() => onModeChange(id)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 whitespace-nowrap transition disabled:opacity-60 ${
+            className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 leading-snug transition min-[400px]:px-3 min-[400px]:whitespace-nowrap disabled:opacity-60 ${
               mode === id ? "bg-surface font-medium text-ink shadow-sm" : "text-muted hover:text-ink"
             }`}
           >
@@ -413,7 +413,7 @@ export function InputCard({
         </div>
       )}
 
-      <fieldset className="mt-4">
+      <fieldset className="mt-4 min-w-0">
         <legend className="text-xs font-medium text-muted">Detail level</legend>
         <div className="mt-1.5 grid grid-cols-2 gap-2">
           {DETAILS.map(({ id, label, hint }) => (

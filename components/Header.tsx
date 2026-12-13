@@ -70,9 +70,10 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
         </button>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Hidden on the narrowest screens (or big text): the logo starts a new kit too. */}
           <button
             onClick={onNew}
-            className="flex min-h-10 items-center gap-1 rounded-lg px-2 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink sm:gap-1.5 sm:px-3"
+            className="flex min-h-10 items-center gap-1 rounded-lg px-2 py-2 max-[299px]:hidden text-sm text-muted transition hover:bg-surface-2 hover:text-ink sm:gap-1.5 sm:px-3"
           >
             <Plus className="size-4" />
             {/* Icon only on the narrowest phones, so the StudyForge name isn't cut off. */}

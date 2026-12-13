@@ -5,6 +5,7 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 import { Analytics } from "@vercel/analytics/next";
 import { InlineScript } from "@/components/InlineScript";
+import { OLD_BROWSER_ID, OLD_BROWSER_MESSAGE, oldBrowserScript } from "@/lib/old-browser";
 import { Toaster } from "@/components/Toast";
 import { ServiceWorker } from "@/components/AppShell";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
@@ -54,8 +55,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <InlineScript html={themeScript} />
+        <InlineScript html={oldBrowserScript} />
       </head>
       <body className="min-h-full flex flex-col font-sans">
+        {/* Shown by oldBrowserScript only in browsers too old for StudyForge. Plain styles, since the theme may not load there. */}
+        <div
+          id={OLD_BROWSER_ID}
+          role="alert"
+          hidden
+          suppressHydrationWarning
+          style={{ background: "#fde68a", color: "#1b1f25", padding: "12px 16px", font: "15px/1.45 system-ui, sans-serif", textAlign: "center" }}
+        >
+          {OLD_BROWSER_MESSAGE}
+        </div>
         {children}
         <Toaster />
         <ServiceWorker />
