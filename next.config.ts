@@ -40,6 +40,19 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  /**
+   * Content negotiation for AI agents: a request that accepts text/markdown gets the home page
+   * as Markdown, and a Markdown 404 where there's no page. Browsers never send that Accept value,
+   * so they keep getting HTML. See the content negotiation section of the backend-for-frontend guide.
+   */
+  async rewrites() {
+    const wantsMarkdown = [{ type: "header" as const, key: "accept", value: "(.*)text/markdown(.*)" }];
+    return {
+      beforeFiles: [{ source: "/", destination: "/index.md", has: wantsMarkdown }],
+      afterFiles: [],
+      fallback: [{ source: "/:path*", destination: "/not-found.md", has: wantsMarkdown }],
+    };
+  },
   turbopack: {
     rules: {
       "*.css": {

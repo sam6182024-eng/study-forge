@@ -214,13 +214,15 @@ export function InputCard({
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
+    <div className="rounded-2xl border border-line bg-surface p-5">
       <div role="tablist" aria-label="Input type" className="flex rounded-lg border border-line bg-bg/60 p-1 text-sm">
         {MODES.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
+            id={`input-tab-${id}`}
             role="tab"
             aria-selected={mode === id}
+            aria-controls={mode === id ? "input-panel" : undefined}
             disabled={loading}
             onClick={() => onModeChange(id)}
             className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 whitespace-nowrap transition disabled:opacity-60 ${
@@ -233,7 +235,21 @@ export function InputCard({
       </div>
 
       {mode === "file" ? (
-        <div role="tabpanel">
+        <div role="tabpanel" id="input-panel" aria-labelledby="input-tab-file">
+          {/* Outside the drop zone: an input can't sit inside role="button". The zone clicks it. */}
+          <input
+            ref={inputRef}
+            type="file"
+            aria-label="Choose files to upload"
+            tabIndex={-1}
+            multiple
+            accept={ACCEPT}
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
           <div
             role="button"
             tabIndex={0}
@@ -269,19 +285,6 @@ export function InputCard({
               or <span className="font-medium text-accent">browse</span> · PDF, PNG,
               JPG, WEBP · up to {MAX_PAGES} pages per kit
             </p>
-            <input
-              ref={inputRef}
-              type="file"
-              aria-label="Choose files to upload"
-              tabIndex={-1}
-              multiple
-              accept={ACCEPT}
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
           </div>
 
           {notice && (
@@ -377,7 +380,7 @@ export function InputCard({
           )}
         </div>
       ) : (
-        <div role="tabpanel" className="mt-4">
+        <div role="tabpanel" id="input-panel" aria-labelledby="input-tab-text" className="mt-4">
           <label htmlFor="paste-notes" className="sr-only">
             Paste your notes
           </label>
@@ -451,6 +454,6 @@ export function InputCard({
       {!loading && problem && (mode === "text" ? text.length > 0 : files.length > 0) && (
         <p className="mt-2 text-center text-xs text-muted">{problem}</p>
       )}
-    </section>
+    </div>
   );
 }

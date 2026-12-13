@@ -7,6 +7,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { InlineScript } from "@/components/InlineScript";
 import { Toaster } from "@/components/Toast";
 import { ServiceWorker } from "@/components/AppShell";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,17 +19,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const TITLE = "StudyForge — AI Study & Exam Simulator";
-const DESCRIPTION =
-  "Turn a PDF, a photo of your notes or pasted text into a summary, flashcards and a practice exam, free.";
-
-// Share previews need absolute URLs. Vercel sets the production domain; fall back for local runs.
-const SITE = process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : "http://localhost:3000";
+const TITLE = SITE_TITLE;
+const DESCRIPTION = SITE_DESCRIPTION;
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE),
+  // Share previews and canonical links need absolute URLs.
+  metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
   openGraph: { title: TITLE, description: DESCRIPTION, siteName: "StudyForge", type: "website", url: "/" },

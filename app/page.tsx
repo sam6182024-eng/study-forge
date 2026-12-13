@@ -1,5 +1,17 @@
+import type { Metadata } from "next";
 import { StudyStudio } from "@/components/StudyStudio";
+import { jsonLdScript, siteJsonLd } from "@/lib/site";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default function Home() {
-  return <StudyStudio />;
+  return (
+    <>
+      {/* Describes the app to search engines and AI (see the JSON-LD guide). */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(siteJsonLd()) }} />
+      <StudyStudio />
+    </>
+  );
 }

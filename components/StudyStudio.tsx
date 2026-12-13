@@ -23,6 +23,7 @@ import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateL
 import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
 import { FeedbackButton } from "./FeedbackDialog";
+import { SiteLinks } from "./InfoPage";
 import { InstallButton, OfflineBanner } from "./AppShell";
 import { TodayPanel } from "./TodayPanel";
 import { KitDraft } from "./KitDraft";
@@ -457,14 +458,16 @@ export function StudyStudio() {
           )}
         </div>
       </main>
-      <footer className="mx-auto w-full max-w-7xl px-4 pt-4 pb-8 text-center text-sm text-muted sm:px-6 print:hidden">
+      <footer className="mx-auto w-full max-w-7xl px-4 pt-4 pb-2 text-center text-sm text-muted sm:px-6 print:hidden">
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <span>
+          {/* A div, not a span: the feedback <dialog> can't sit inside phrasing content. */}
+          <div>
             Got an idea or found a bug? <FeedbackButton />
-          </span>
+          </div>
           <InstallButton />
         </div>
       </footer>
+      <SiteLinks />
     </>
   );
 }
@@ -501,7 +504,7 @@ function EmptyState({ onTrySample }: { onTrySample: () => void }) {
     { icon: ListChecks, title: "Exam mode", text: "A quiz that saves your score, then parks misses in Review." },
   ];
   return (
-    <section className="flex min-h-[26rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-8 text-center">
+    <div className="flex min-h-[26rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-8 text-center">
       <p className="max-w-md text-sm leading-6 text-muted">
         Drop in lecture slides, textbook PDFs or photos of handwritten notes, or paste text. StudyForge
         reads them and builds everything you need to study and self-test.
@@ -523,6 +526,6 @@ function EmptyState({ onTrySample }: { onTrySample: () => void }) {
       >
         Not ready to upload? Explore the sample kit
       </button>
-    </section>
+    </div>
   );
 }

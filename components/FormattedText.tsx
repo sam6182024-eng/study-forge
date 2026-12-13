@@ -1,15 +1,48 @@
 "use client";
 
-import { createContext, Fragment, use, useState } from "react";
-import katex from "katex";
-// Adds \ce{...} and \pu{...} for chemical formulas and units.
-import "katex/contrib/mhchem";
+import { createContext, Fragment, use, useEffect, useState, useSyncExternalStore } from "react";
 import { latexToPlain, mayContainMath, splitMath } from "@/lib/math";
+
+/*
+ * KaTeX is about 100 KB, and most screens (the home page, most kits) have no math, so it loads
+ * the first time some text needs it. Until then math shows as readable plain text, the same
+ * fallback used for LaTeX that KaTeX can't parse. Its stylesheet stays in the root layout so
+ * globals.css can override it.
+ */
+type Katex = typeof import("katex").default;
+let katex: Katex | null = null;
+let loading: Promise<void> | null = null;
+const katexListeners = new Set<() => void>();
+
+function loadKatex() {
+  loading ??= Promise.all([
+    import("katex"),
+    // Adds \ce{...} and \pu{...} for chemical formulas and units.
+    import("katex/contrib/mhchem"),
+  ])
+    .then(([mod]) => {
+      katex = mod.default;
+      katexListeners.forEach((l) => l());
+    })
+    .catch(() => {
+      // Offline or a failed chunk: keep the plain-text fallback and try again next time.
+      loading = null;
+    });
+}
+
+function subscribeKatex(listener: () => void) {
+  katexListeners.add(listener);
+  return () => katexListeners.delete(listener);
+}
+
+function useKatex() {
+  return useSyncExternalStore(subscribeKatex, () => katex, () => null);
+}
 
 // Rendering is pure, so remember results: cards and questions re-render often.
 const cache = new Map<string, string | null>();
 
-function renderMath(tex: string, display: boolean) {
+function renderMath(katex: Katex, tex: string, display: boolean) {
   const key = `${display ? "D" : "I"}${tex}`;
   let html = cache.get(key);
   if (html === undefined) {
@@ -32,12 +65,17 @@ function renderMath(tex: string, display: boolean) {
 
 /** Text with its math rendered (no bold handling). */
 function MathText({ text }: { text: string }) {
-  if (!mayContainMath(text)) return text;
+  const lib = useKatex();
+  const maybeMath = mayContainMath(text);
+  useEffect(() => {
+    if (maybeMath && !lib) loadKatex();
+  }, [maybeMath, lib]);
+  if (!maybeMath) return text;
   return (
     <>
       {splitMath(text).map((seg, i) => {
         if (seg.kind === "text") return <Fragment key={i}>{seg.text}</Fragment>;
-        const html = renderMath(seg.tex, seg.display);
+        const html = lib ? renderMath(lib, seg.tex, seg.display) : null;
         return html ? (
           <span key={i} dangerouslySetInnerHTML={{ __html: html }} />
         ) : (

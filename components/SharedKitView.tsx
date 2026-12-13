@@ -73,8 +73,10 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
               {TABS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
+                  id={`shared-tab-${id}`}
                   role="tab"
                   aria-selected={tab === id}
+                  aria-controls={tab === id ? "shared-panel" : undefined}
                   onClick={() => setTab(id)}
                   className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 text-sm whitespace-nowrap transition ${
                     tab === id
@@ -88,7 +90,7 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
               ))}
             </div>
           </div>
-          <div role="tabpanel" className="p-5 sm:p-7 print:p-0 print:pt-2">
+          <div role="tabpanel" id="shared-panel" aria-labelledby={`shared-tab-${tab}`} className="p-5 sm:p-7 print:p-0 print:pt-2">
             {tab === "summary" && <SummaryTab summary={kit.summary} />}
             {tab === "flashcards" && (
               <div className="mx-auto max-w-2xl">
