@@ -40,12 +40,21 @@ function Tile({ label, value, note, href }: { label: string; value: number | str
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
+const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "–");
+
+/** A start day's week is over (and its "came back" count final) once it is 8 days old: a week plus time zones. */
+const SETTLED_AGE = 8;
+
 /* ---------------- overview ---------------- */
 
 export async function OverviewSection() {
   const data = await overview();
   const today = data.days[data.days.length - 1];
   const week = data.days.slice(-7);
+  // New students whose first week is over, so their "came back" count won't change.
+  const settled = data.days.slice(0, Math.max(0, data.days.length - SETTLED_AGE));
+  const started = sum(settled.map((d) => d.started));
+  const cameBack = sum(settled.map((d) => d.came_back));
   return (
     <section aria-labelledby="overview-title">
       <h2 id="overview-title" className="sr-only">
@@ -70,6 +79,16 @@ export async function OverviewSection() {
         <Tile label="Reminders planned" value={data.remindersPlanned} note="Devices with a reminder coming" />
         <Tile label="Synced kits" value={data.accounts?.syncedKits ?? "–"} note="Saved in accounts" />
         <Tile
+          label="Came back within a week"
+          value={percent(cameBack, started)}
+          note={
+            started
+              ? `${cameBack} of ${started} new students who started ${SETTLED_AGE}–${data.days.length - 1} days ago`
+              : "No new student has finished a first week yet"
+          }
+        />
+        <Tile label="New students" value={sum(week.map((d) => d.started))} note="Last 7 days, one per browser" />
+        <Tile
           label="Hit the hourly limit"
           value={sum(week.map((d) => d.limit_hits))}
           note="Last 7 days. High? Consider raising it."
@@ -81,7 +100,7 @@ export async function OverviewSection() {
       </div>
 
       <div className={`${card} mt-5 overflow-x-auto`}>
-        <table className="w-full min-w-[40rem] text-sm">
+        <table className="w-full min-w-[52rem] text-sm">
           <caption className="px-4 pt-4 text-left font-semibold">Day by day (UTC)</caption>
           <thead>
             <tr className="border-b border-line">
@@ -93,10 +112,12 @@ export async function OverviewSection() {
               <th scope="col" className={th}>Sign-ups</th>
               <th scope="col" className={th}>Feedback</th>
               <th scope="col" className={th}>Limit hits</th>
+              <th scope="col" className={th}>New students</th>
+              <th scope="col" className={th}>Came back in a week</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
-            {[...data.days].reverse().map((d) => (
+            {[...data.days].reverse().map((d, age) => (
               <tr key={d.day} className="border-b border-line last:border-0">
                 <th scope="row" className={`${td} text-left font-medium`}>{d.day}</th>
                 <td className={td}>{d.kits}</td>
@@ -106,12 +127,21 @@ export async function OverviewSection() {
                 <td className={td}>{d.signups}</td>
                 <td className={td}>{d.feedback}</td>
                 <td className={td}>{d.limit_hits}</td>
+                <td className={td}>{d.started}</td>
+                <td className={td}>
+                  {d.started ? `${d.came_back} (${percent(d.came_back, d.started)})` : "–"}
+                  {d.started > 0 && age < SETTLED_AGE && <span className="text-muted"> so far</span>}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-sm text-muted">Daily numbers started being counted when the admin page was added.</p>
+      <p className="mt-3 text-sm text-muted">
+        Daily numbers started being counted when the admin page was added. New students and comebacks started being
+        counted in December 2026: a new student is a browser that studied or made a kit for the first time, and it
+        came back if it was used again on a later day within a week. Students from before then aren&apos;t counted.
+      </p>
       <ModelsTable days={data.days} />
     </section>
   );

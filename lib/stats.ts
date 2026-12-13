@@ -5,7 +5,19 @@
  */
 import { getRedis } from "./redis";
 
-export const STAT_EVENTS = ["kits", "kit_failures", "limit_hits", "questions", "shares", "signups", "feedback"] as const;
+export const STAT_EVENTS = [
+  "kits",
+  "kit_failures",
+  "limit_hits",
+  "questions",
+  "shares",
+  "signups",
+  "feedback",
+  // New students (browsers) that started that day, and how many of them came back within a
+  // week: counted on the day they started (see lib/came-back.ts).
+  "started",
+  "came_back",
+] as const;
 export type StatEvent = (typeof STAT_EVENTS)[number];
 
 const PREFIX = "studyforge:stats";
@@ -15,11 +27,11 @@ export function utcDay(at = Date.now()) {
   return new Date(at).toISOString().slice(0, 10);
 }
 
-/** Counts one event today. Never throws: stats must not break the feature being counted. */
-export async function countEvent(event: StatEvent, by = 1) {
+/** Counts one event today, or on `day`. Never throws: stats must not break the feature being counted. */
+export async function countEvent(event: StatEvent, by = 1, day = utcDay()) {
   const redis = getRedis();
   if (!redis) return;
-  const key = `${PREFIX}:${utcDay()}`;
+  const key = `${PREFIX}:${day}`;
   try {
     await redis.hincrby(key, event, by);
     await redis.expire(key, KEEP_SECONDS);

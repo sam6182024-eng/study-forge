@@ -23,5 +23,7 @@ initBotId({
     // Saves or deletes a flashcard reminder (the server then sends push notifications).
     { path: "/api/reminders", method: "POST" },
     { path: "/api/reminders", method: "DELETE" },
+    // Adds to the anonymous "did students come back?" count.
+    { path: "/api/came-back", method: "POST" },
   ],
 });

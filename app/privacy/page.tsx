@@ -107,6 +107,11 @@ export default function PrivacyPage() {
           feedback or turn reminders on or off.
         </li>
         <li>Page views are counted with Vercel Web Analytics, which doesn&apos;t use cookies.</li>
+        <li>
+          To see whether StudyForge helps, your browser sends an anonymous signal the first day you study or make a
+          kit, and once more if you use it again within a week. It carries no ID, only the date you started, and is
+          added to a daily total.
+        </li>
       </ul>
 
       <h2>Feedback and problem reports</h2>

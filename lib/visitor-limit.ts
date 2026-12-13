@@ -37,6 +37,8 @@ export const SHARES_PER_HOUR = envLimit("RATE_LIMIT_SHARES_PER_HOUR", 20);
 export const FEEDBACK_PER_HOUR = envLimit("RATE_LIMIT_FEEDBACK_PER_HOUR", 30);
 /** Reminder syncs per visitor per hour (one per app open or close is normal; guards Redis storage). */
 export const REMINDER_CHANGES_PER_HOUR = envLimit("RATE_LIMIT_REMINDERS_PER_HOUR", 60);
+/** "Came back" counts per IP per hour: two per student at most, but a whole school can share one IP. */
+export const VISITS_PER_HOUR = envLimit("RATE_LIMIT_VISITS_PER_HOUR", 300);
 
 /** Best-effort client IP. Behind Vercel or another proxy this is the real client. */
 export function visitorId(request: Request) {
@@ -149,7 +151,7 @@ function getStore(): Store {
 export type LimitCheck = { ok: true } | { ok: false; retryAfterSeconds: number; limit: number };
 
 async function limit(
-  kind: "kit" | "upload" | "share" | "question" | "feedback" | "reminder",
+  kind: "kit" | "upload" | "share" | "question" | "feedback" | "reminder" | "visit",
   id: string,
   max: number,
   record: boolean,
@@ -226,6 +228,11 @@ export async function takeFeedback(id: string): Promise<LimitCheck> {
 /** Checks and counts one new share link. */
 export async function takeShare(id: string): Promise<LimitCheck> {
   return (await limit("share", id, SHARES_PER_HOUR, true)).check;
+}
+
+/** Checks and counts one "started" or "came back" signal. */
+export async function takeVisit(id: string): Promise<LimitCheck> {
+  return (await limit("visit", id, VISITS_PER_HOUR, true)).check;
 }
 
 /** Checks and counts one change to flashcard reminders (turning them on or off, or a sync). */

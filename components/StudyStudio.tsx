@@ -592,16 +592,16 @@ function Hero({ onTrySample }: { onTrySample: () => void }) {
 function EmptyState({ onTrySample }: { onTrySample: () => void }) {
   const features = [
     {
+      icon: CalendarCheck,
+      title: "Ready by test day",
+      text: "Add your test date for a daily plan, a final review and mock exams across all your topics.",
+    },
+    {
       icon: BookOpen,
       title: "Made from your notes",
       text: "Every card and question comes from your slides, PDFs or notes, so you practise what your class covered.",
     },
     { icon: PenLine, title: "Handwriting works", text: "Snap a photo of your exercise book and it reads your writing." },
-    {
-      icon: CalendarCheck,
-      title: "Ready by test day",
-      text: "Add your test date for a daily plan, a final review and mock exams across all your topics.",
-    },
     {
       icon: Gift,
       title: "Free, no sign-up",
@@ -617,8 +617,8 @@ function EmptyState({ onTrySample }: { onTrySample: () => void }) {
         Why StudyForge
       </h2>
       <blockquote className="mt-3 max-w-xl text-xl leading-8 font-semibold tracking-tight text-balance sm:text-2xl sm:leading-9">
-        Generic quizzes test what&apos;s on the internet.{" "}
-        <span className="block text-accent">StudyForge tests what&apos;s in your notes.</span>
+        Making flashcards is easy. Knowing what to study tonight is the hard part.{" "}
+        <span className="block text-accent">StudyForge plans it for you, every day until your test.</span>
       </blockquote>
       <div className="mt-6 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
         {features.map(({ icon: Icon, title, text }) => (

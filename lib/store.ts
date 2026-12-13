@@ -1,6 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { cameBackStep, type StartRecord } from "./came-back";
+import { SAMPLE_SOURCE } from "./sample-kit";
 import { upgradeStoredKit, type StudyKit } from "./schema";
 import { localDay, schedule, type CardSchedule, type Rating } from "./srs";
 
@@ -107,6 +109,8 @@ export function quizPercent(result: QuizResult | undefined) {
 const HISTORY_KEY = "studyforge:history";
 const THEME_KEY = "studyforge:theme";
 const ACTIVITY_KEY = "studyforge:activity";
+/** The day this browser started using StudyForge, for the anonymous "came back" count (lib/came-back.ts). */
+const STARTED_KEY = "studyforge:started";
 /** Kits deleted on this device that an account still has to hear about: id -> when. */
 const DELETED_KEY = "studyforge:deleted";
 const MAX_DELETED = 200;
@@ -190,6 +194,7 @@ export function useHistory() {
 }
 
 export function saveKit(kit: StudyKit, sourceNames: string[]): SavedKit {
+  if (!sourceNames.includes(SAMPLE_SOURCE)) noteUse();
   const entry: SavedKit = {
     id: crypto.randomUUID(),
     createdAt: Date.now(),
@@ -457,6 +462,7 @@ function readActivity(): string[] {
 
 /** Records today as a study day (rating a card, finishing an exam or a mini-quiz). */
 function markStudied() {
+  noteUse();
   const today = localDay();
   const days = readActivity();
   if (days[days.length - 1] === today) return;
@@ -466,6 +472,37 @@ function markStudied() {
     // Storage full: the streak just won't update.
   }
   emit();
+}
+
+/**
+ * Counts a real use of StudyForge (studying, or making or saving a kit) towards the anonymous
+ * "did students come back?" number: at most two requests per browser, ever. Never throws.
+ */
+function noteUse() {
+  try {
+    const raw = localStorage.getItem(STARTED_KEY);
+    const record = raw ? (JSON.parse(raw) as StartRecord) : null;
+    if (record?.done) return;
+    const now = new Date();
+    const today = { local: localDay(now), utc: now.toISOString().slice(0, 10) };
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const usedBefore =
+      !record &&
+      (readActivity().some((d) => d < today.local) ||
+        readHistory().some((k) => k.createdAt < midnight && !k.sourceNames.includes(SAMPLE_SOURCE)));
+    const step = cameBackStep(record, today, usedBefore);
+    if (step.next !== record) localStorage.setItem(STARTED_KEY, JSON.stringify(step.next));
+    if (step.send) {
+      void fetch("/api/came-back", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(step.send),
+        keepalive: true,
+      }).catch(() => {});
+    }
+  } catch {
+    // Storage blocked or a bad record: this browser just isn't counted.
+  }
 }
 
 const NO_DAYS: string[] = [];
