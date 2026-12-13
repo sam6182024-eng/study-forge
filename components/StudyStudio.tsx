@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, FlaskConical, KeyRound, Layers, ListChecks, X } from "lucide-react";
+import { BookOpen, CalendarCheck, FlaskConical, Gift, KeyRound, PenLine, X } from "lucide-react";
 import {
   cleanFocus,
   MAX_PAGES,
@@ -566,12 +566,12 @@ function Hero({ onTrySample }: { onTrySample: () => void }) {
     <section aria-labelledby="hero-title" className="mx-auto w-full max-w-7xl px-4 pt-8 pb-4 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 id="hero-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Forge a study kit from your notes
+          <h1 id="hero-title" className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+            Turn your notes into a plan to pass your test
           </h1>
           <p className="mt-2 text-base leading-7 text-muted">
-            Turn a PDF, a photo of your notes or pasted text into a summary, flashcards and a practice
-            exam in about a minute, for free.
+            Upload a PDF, a photo of your notes or pasted text. Get a summary, flashcards and practice
+            exams in about a minute, plus a day-by-day plan up to your test. Free.
           </p>
         </div>
         <button
@@ -585,19 +585,42 @@ function Hero({ onTrySample }: { onTrySample: () => void }) {
   );
 }
 
+/**
+ * Why StudyForge, for a first visit (returning students see Today's study here). Every reason
+ * must stay true of the app: no invented testimonials or claims about other apps.
+ */
 function EmptyState({ onTrySample }: { onTrySample: () => void }) {
   const features = [
-    { icon: BookOpen, title: "Summary", text: "Overview, key takeaways and a glossary of terms." },
-    { icon: Layers, title: "Flashcards", text: "Flip cards with keyboard shortcuts and a review pile." },
-    { icon: ListChecks, title: "Exam mode", text: "A quiz that saves your score, then parks misses in Review." },
+    {
+      icon: BookOpen,
+      title: "Made from your notes",
+      text: "Every card and question comes from your slides, PDFs or notes, so you practise what your class covered.",
+    },
+    { icon: PenLine, title: "Handwriting works", text: "Snap a photo of your exercise book and it reads your writing." },
+    {
+      icon: CalendarCheck,
+      title: "Ready by test day",
+      text: "Add your test date for a daily plan, a final review and mock exams across all your topics.",
+    },
+    {
+      icon: Gift,
+      title: "Free, no sign-up",
+      text: "Kits are saved in your browser. Sign in only if you want them on your other devices.",
+    },
   ];
   return (
-    <div className="flex min-h-[26rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-8 text-center">
-      <p className="max-w-md text-sm leading-6 text-muted">
-        Drop in lecture slides, textbook PDFs or photos of handwritten notes, or paste text. StudyForge
-        reads them and builds everything you need to study and self-test.
-      </p>
-      <div className="mt-6 grid w-full max-w-2xl gap-3 sm:grid-cols-3">
+    <section
+      aria-labelledby="why-title"
+      className="flex min-h-[26rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-6 text-center sm:p-8"
+    >
+      <h2 id="why-title" className="text-xs font-semibold tracking-wider text-muted uppercase">
+        Why StudyForge
+      </h2>
+      <blockquote className="mt-3 max-w-xl text-xl leading-8 font-semibold tracking-tight text-balance sm:text-2xl sm:leading-9">
+        Generic quizzes test what&apos;s on the internet.{" "}
+        <span className="block text-accent">StudyForge tests what&apos;s in your notes.</span>
+      </blockquote>
+      <div className="mt-6 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
         {features.map(({ icon: Icon, title, text }) => (
           <div key={title} className="rounded-xl border border-line bg-surface p-4 text-left">
             <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent">
@@ -614,6 +637,6 @@ function EmptyState({ onTrySample }: { onTrySample: () => void }) {
       >
         Not ready to upload? Explore the sample kit
       </button>
-    </div>
+    </section>
   );
 }
