@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, Copy, GraduationCap, Layers, ListChecks, Plus } from "lucide-react";
+import { BookOpen, Check, Copy, GraduationCap, Layers, ListChecks, Plus, QrCode } from "lucide-react";
 import type { StudyKit } from "@/lib/schema";
 import { saveKit } from "@/lib/store";
 import { SummaryTab } from "./SummaryTab";
 import { BrowseDeck } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
 import { FormattedText } from "./FormattedText";
+import { BoardQr } from "./ShareButton";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: BookOpen },
@@ -40,6 +41,8 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>("summary");
   const [saved, setSaved] = useState(false);
+  // A teacher handed the link can put it straight on the classroom screen.
+  const [board, setBoard] = useState(false);
 
   function saveCopy() {
     const entry = saveKit(kit, ["Shared kit"]);
@@ -50,6 +53,15 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
   return (
     <>
       <TopBar>
+        <button
+          onClick={() => setBoard(true)}
+          title="Show a QR code for the board"
+          className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm text-muted transition hover:border-accent hover:text-ink"
+        >
+          <QrCode className="size-4" />
+          <span className="hidden sm:inline">Show QR</span>
+          <span className="sr-only sm:hidden">Show a QR code</span>
+        </button>
         <button
           onClick={saveCopy}
           disabled={saved}
@@ -108,6 +120,7 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
           from your notes, free.
         </p>
       </main>
+      {board && <BoardQr title={kit.title} url={window.location.href.split(/[?#]/)[0]} onClose={() => setBoard(false)} />}
     </>
   );
 }

@@ -16,7 +16,11 @@ const MAX_MEMORY_ENTRIES = 200;
 /** 12 base64url characters (72 bits): unguessable, short enough to paste. */
 export const SHARE_ID_PATTERN = /^[A-Za-z0-9_-]{12}$/;
 
-const memory = new Map<string, StudyKit>();
+// One map for the whole process: in development each route gets its own copy of this module.
+const memory = ((globalThis as { studyforgeShares?: Map<string, StudyKit> }).studyforgeShares ??= new Map<
+  string,
+  StudyKit
+>());
 
 export function shareIdFor(kit: StudyKit) {
   return createHash("sha256").update(JSON.stringify(kit)).digest("base64url").slice(0, 12);
