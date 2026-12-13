@@ -31,6 +31,8 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
   appleWebApp: { capable: true, title: "StudyForge", statusBarStyle: "default" },
   icons: { apple: "/icons/apple-touch-icon.png" },
+  // Proves ownership to Google Search Console. Must stay, or the site gets un-verified.
+  verification: { google: "0XHaSQRXq51DgBbf0nbkeK9t90aS3d_Gu1ynE5Xk7b4" },
 };
 
 export const viewport: Viewport = {

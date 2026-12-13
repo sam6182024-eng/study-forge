@@ -131,6 +131,11 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     }
   });
 
+  test("the home page carries the Google Search Console verification tag", async () => {
+    const html = await (await get("/", "text/html")).text();
+    assert.match(html, /<meta name="google-site-verification" content="0XHaSQRXq51DgBbf0nbkeK9t90aS3d_Gu1ynE5Xk7b4"/);
+  });
+
   test("the service worker is served from the root scope", async () => {
     const res = await get("/sw.js");
     assert.equal(res.status, 200);
