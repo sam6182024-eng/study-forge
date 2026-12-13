@@ -38,12 +38,23 @@ function text(v: unknown): string {
 
 const strings = (v: unknown) => list(v).map(text).filter((s) => s.trim().length > 0);
 
+/**
+ * The items of a practice list that are finished. While the list is the last thing in the answer
+ * so far, its last item may still be half-written (and can briefly stop looking valid), so it
+ * isn't counted yet: otherwise the count jumps 15, 14, 15.
+ */
+function finished(kit: Loose, key: string, valid: (item: Loose) => unknown) {
+  const items = objects(kit[key]);
+  const writing = Object.keys(kit).at(-1) === key;
+  return (writing ? items.slice(0, -1) : items).filter(valid);
+}
+
 export function previewFromPartial(partial: unknown, detailLevel: DetailLevel): KitPreview {
   const kit = isObject(partial) ? partial : {};
   const summary = isObject(kit.summary) ? kit.summary : {};
-  const flashcards = objects(kit.flashcards).filter((c) => text(c.front) && text(c.back));
-  const quiz = objects(kit.quiz).filter((q) => text(q.question) && list(q.options).length >= 2);
-  const learningPoints = objects(kit.learningPoints).filter((lp) => text(lp.title));
+  const flashcards = finished(kit, "flashcards", (c) => text(c.front) && text(c.back));
+  const quiz = finished(kit, "quiz", (q) => text(q.question) && list(q.options).length >= 2);
+  const learningPoints = finished(kit, "learningPoints", (lp) => text(lp.title));
 
   return {
     title: text(kit.title),

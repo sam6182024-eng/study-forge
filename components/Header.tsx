@@ -66,7 +66,7 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-ink">
             <GraduationCap className="size-5" />
           </span>
-          <span className="truncate text-base font-semibold tracking-tight sm:text-lg">StudyForge</span>
+          <span className="truncate text-base font-semibold tracking-tight max-[340px]:sr-only sm:text-lg">StudyForge</span>
         </button>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -74,7 +74,10 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
             onClick={onNew}
             className="flex min-h-10 items-center gap-1 rounded-lg px-2 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink sm:gap-1.5 sm:px-3"
           >
-            <Plus className="size-4" /> New<span className="sr-only sm:not-sr-only"> kit</span>
+            <Plus className="size-4" />
+            {/* Icon only on the narrowest phones, so the StudyForge name isn't cut off. */}
+            <span className="max-[400px]:sr-only">New</span>
+            <span className="sr-only sm:not-sr-only"> kit</span>
           </button>
 
           <div className="relative" ref={menuRef}>

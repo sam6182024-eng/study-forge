@@ -14,6 +14,7 @@ import {
   Trash2,
   UserRound,
   Wifi,
+  X,
 } from "lucide-react";
 import {
   currentAccount,
@@ -339,10 +340,14 @@ function SignInDialog({ open, onClose }: { open: boolean; onClose: () => void })
   );
 }
 
-/** The one-time suggestion to sign in (see lib/sign-in-prompt.ts). */
+/**
+ * The one-time suggestion to sign in (see lib/sign-in-prompt.ts): a small note at the bottom of
+ * the screen, not a popup, so it never stands between a student and the kit they just made.
+ */
 export function SignInPrompt({ enabled }: { enabled: boolean }) {
   const account = useAccount();
   const [open, setOpen] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -358,15 +363,38 @@ export function SignInPrompt({ enabled }: { enabled: boolean }) {
 
   if (!enabled || account) return null;
   return (
-    <ModalDialog
-      open={open}
-      onClose={close}
-      labelId="sign-in-prompt-title"
-      title="Keep your kits everywhere"
-      description="Sign in to keep your kits safe and on all your devices. It's optional, and only takes a moment."
-    >
-      <SignInBody onCancel={close} cancelLabel="Not now" />
-    </ModalDialog>
+    <>
+      {open && (
+        <aside
+          aria-labelledby="sign-in-prompt-title"
+          className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-xl border border-line bg-surface p-3 pl-4 shadow-lg sm:right-4 sm:left-auto sm:mx-0 print:hidden"
+        >
+          <p id="sign-in-prompt-title" className="min-w-0 flex-1 text-sm">
+            <span className="font-medium">Keep your kits on every device.</span>{" "}
+            <span className="text-muted">Sign in, it&apos;s optional.</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              setSigningIn(true);
+            }}
+            className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90"
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Not now"
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink"
+          >
+            <X className="size-4" />
+          </button>
+        </aside>
+      )}
+      <SignInDialog open={signingIn} onClose={() => setSigningIn(false)} />
+    </>
   );
 }
 

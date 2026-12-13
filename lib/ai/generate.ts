@@ -2,16 +2,18 @@
  * Server-only kit generation with a chain of free-tier providers, streamed so
  * the browser can show the summary while the rest is still being written.
  *
- * Text kits try, in order, whichever of these have a key configured:
- *   1. Groq free tier (llama-3.3-70b-versatile, JSON mode)
- *   2. Mistral free "Experiment" plan (mistral-small-latest, JSON mode)
- *   3. OpenRouter free models, in the order OPENROUTER_MODEL lists them
- *   4. Gemini free tier, then a second Gemini model (their capacity is separate)
+ * Text kits (and "Ask your kit") try, in order, whichever of these have a key configured:
+ *   1. Gemini free tier, then a second Gemini model (their capacity is separate).
+ *      First because they're the fastest: a kit in well under a minute, where the
+ *      free Gemma models on OpenRouter took 2-4 minutes.
+ *   2. Groq free tier (llama-3.3-70b-versatile, JSON mode)
+ *   3. Mistral free "Experiment" plan (mistral-small-latest, JSON mode)
+ *   4. OpenRouter free models, in the order OPENROUTER_MODEL lists them
  * A rate limit, oversized request, outage, stall or unusable answer moves on
  * to the next one. A malformed JSON answer is retried once on the same
- * provider first. Free providers that fail are skipped for a while (see
- * cooldown.ts); the Gemini models never are, so there is always something to
- * try. Files (images and scanned PDFs) need a model that can see them, so
+ * provider first. The free providers after Gemini are skipped for a while
+ * after they fail (see cooldown.ts); the Gemini models never are, since a used-up
+ * daily quota fails in a moment. Files (images and scanned PDFs) need a model that can see them, so
  * they go to the two Gemini models only.
  */
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
@@ -97,13 +99,15 @@ export function geminiProviders(
 }
 
 /**
- * Providers for a text kit, cheapest first. With the visitor's own Gemini key
+ * Providers for a text kit, fastest first. With the visitor's own Gemini key
  * (offered after repeated rate limits) only that key is used.
  */
 export function textProviders(userGeminiKey: string | null): KitProvider[] {
   const geminiLimits = { timeoutMs: TEXT_TIMEOUT_MS, firstOutputMs: GEMINI_FIRST_OUTPUT_MS };
   if (userGeminiKey) return geminiProviders(userGeminiKey, geminiLimits);
   const providers: KitProvider[] = [];
+  const geminiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (geminiKey) providers.push(...geminiProviders(geminiKey, geminiLimits));
   const free = { jsonMode: true, timeoutMs: TEXT_TIMEOUT_MS, firstOutputMs: FREE_FIRST_OUTPUT_MS, coolsDown: true };
 
   const groqKey = process.env.GROQ_API_KEY;
@@ -145,9 +149,6 @@ export function textProviders(userGeminiKey: string | null): KitProvider[] {
       providers.push({ ...free, name: "openrouter", model: openrouter.chatModel(id) });
     }
   }
-
-  const geminiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (geminiKey) providers.push(...geminiProviders(geminiKey, geminiLimits));
 
   return providers;
 }

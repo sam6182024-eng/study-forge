@@ -223,7 +223,8 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
       autoRetries.current = 0;
       const entry = saveKit(result.kit, names);
       // A second kit is when signing in (to keep them all on every device) starts to matter.
-      if (readHistory().length >= 2) requestSignInPrompt("second-kit");
+      // The sample kit doesn't count: this is the student's second kit of their own.
+      if (readHistory().filter((k) => !k.sourceNames.includes(SAMPLE_SOURCE)).length >= 2) requestSignInPrompt("second-kit");
       setActiveId(entry.id);
       setView((v) => ({ tab: "summary", n: v.n + 1 }));
       // A focus belongs to the notes it was for; styles are a preference, so they stay.
