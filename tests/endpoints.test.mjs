@@ -69,6 +69,7 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     assert.match(body, /^User-Agent: \*$/m);
     assert.match(body, /^Allow: \/$/m);
     assert.match(body, /^Disallow: \/api\/$/m);
+    assert.match(body, /^Disallow: \/admin$/m);
     assert.match(body, /^Sitemap: https?:\/\/\S+\/sitemap\.xml$/m);
   });
 
@@ -134,6 +135,33 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
   test("the home page carries the Google Search Console verification tag", async () => {
     const html = await (await get("/", "text/html")).text();
     assert.match(html, /<meta name="google-site-verification" content="0XHaSQRXq51DgBbf0nbkeK9t90aS3d_Gu1ynE5Xk7b4"/);
+  });
+
+  test("accounts: nobody is signed in without a session", async () => {
+    const res = await get("/api/account");
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { user: null });
+    assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+  });
+
+  test("accounts: kit sync needs a signed-in account", async () => {
+    const res = await get("/api/kits");
+    // 401 when accounts are on; 503 on a deployment without the accounts database.
+    assert.ok([401, 503].includes(res.status), `status ${res.status}`);
+    const put = await fetch(`${BASE}/api/kits`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" });
+    assert.ok([401, 503].includes(put.status), `PUT status ${put.status}`);
+  });
+
+  test("admin: hidden from search engines and closed to visitors", async () => {
+    const res = await get("/admin");
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
+    assert.ok(
+      html.includes("Sign in with the admin Google account") || html.includes("Admin isn&#x27;t set up yet") || html.includes("set up yet"),
+      "asks for the admin account (or says admin isn't set up)",
+    );
+    assert.ok(!html.includes("Accounts</span>"), "no admin data without signing in");
   });
 
   test("reminders: GET gives the VAPID public key", async () => {

@@ -21,6 +21,7 @@ import {
 import { dueCards, useToday } from "@/lib/srs";
 import { FormattedText } from "./FormattedText";
 import { ImportButton } from "./ImportButton";
+import { AccountButton } from "./Account";
 
 /** " (3 due)" after the card count, or nothing. */
 function dueLabel(count: number) {
@@ -33,9 +34,11 @@ type Props = {
   onNew: () => void;
   /** Importing is paused while a kit is being generated. */
   importDisabled?: boolean;
+  /** Show sign-in (Google sign-in is set up). */
+  accounts?: boolean;
 };
 
-export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
+export function Header({ activeId, onSelect, onNew, importDisabled, accounts = false }: Props) {
   const theme = useTheme();
   const history = useHistory();
   const today = useToday();
@@ -174,6 +177,8 @@ export function Header({ activeId, onSelect, onNew, importDisabled }: Props) {
           >
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </button>
+
+          <AccountButton enabled={accounts} />
         </div>
       </div>
     </header>

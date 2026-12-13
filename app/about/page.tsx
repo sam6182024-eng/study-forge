@@ -41,9 +41,9 @@ export default function AboutPage() {
       <h2>How it works</h2>
       <p>
         StudyForge reads your files with AI models from Google (Gemini) and other providers&apos; free tiers, then
-        builds the kit. There&apos;s no account to make: kits are saved in your browser, where you can export them,
+        builds the kit. You don&apos;t need an account: kits are saved in your browser, where you can export them,
         print them as a PDF study guide or share a read-only link. Saved kits also open offline, and you can install
-        StudyForge as an app.
+        StudyForge as an app. If you like, sign in with Google to keep your kits on all your devices.
       </p>
       <p>
         AI can make mistakes, so check anything important against your own notes. If a flashcard or exam question

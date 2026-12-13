@@ -10,6 +10,7 @@ import {
   setReminderHour,
   useReminderSettings,
 } from "@/lib/reminders";
+import { requestSignInPrompt } from "@/lib/sign-in-prompt";
 import type { SavedKit } from "@/lib/store";
 
 /** Times offered for the daily reminder: 6 am to 10 pm. */
@@ -108,7 +109,12 @@ export function ReminderToggle({ history }: { history: SavedKit[] }) {
         ) : (
           <>
             <button
-              onClick={() => act(() => enableReminders(settings.hour, history))}
+              onClick={() =>
+                act(async () => {
+                  await enableReminders(settings.hour, history);
+                  requestSignInPrompt("reminders");
+                })
+              }
               disabled={busy}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-3 font-medium text-ink transition hover:border-accent disabled:opacity-60"
             >

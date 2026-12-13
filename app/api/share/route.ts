@@ -3,6 +3,7 @@ import { z } from "zod";
 import { normaliseLearningPoints, storedKitSchema, upgradeStoredKit } from "@/lib/schema";
 import { isShared, saveSharedKit, shareIdFor } from "@/lib/share-store";
 import { describeWait, takeShare, visitorId } from "@/lib/visitor-limit";
+import { countEvent } from "@/lib/stats";
 
 /** Kits are a few dozen KB; anything far bigger isn't a real kit. */
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
       }
     }
     await saveSharedKit(id, kit);
+    void countEvent("shares");
   } catch (error) {
     console.error("[share]", error instanceof Error ? error.message : error);
     return jsonError("Couldn't save the share link. Please try again.", 503);

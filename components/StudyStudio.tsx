@@ -6,6 +6,8 @@ import { MAX_PASTE_CHARS, MAX_TEXT_CHARS, type DetailLevel, type UploadedFileRef
 import { quizPercent, readHistory, saveKit, useHistory } from "@/lib/store";
 import { LAUNCH_PARAMS, readLaunchParams } from "@/lib/launch-params";
 import { useReminderSync } from "@/lib/reminders";
+import { requestSignInPrompt } from "@/lib/sign-in-prompt";
+import { AccountSession, SignInPrompt } from "./Account";
 import { dueCards, useToday } from "@/lib/srs";
 import {
   ApiError,
@@ -98,7 +100,8 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
   return { kind: "files", files: prepared, names };
 }
 
-export function StudyStudio() {
+/** `accounts`: whether Google sign-in is set up on the server (decided when the page is built). */
+export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
   const history = useHistory();
   // Flashcard reminders, when on, follow the due cards as the student studies.
   useReminderSync(history);
@@ -197,6 +200,8 @@ export function StudyStudio() {
       kept.current = null;
       autoRetries.current = 0;
       const entry = saveKit(result.kit, names);
+      // A second kit is when signing in (to keep them all on every device) starts to matter.
+      if (readHistory().length >= 2) requestSignInPrompt("second-kit");
       setActiveId(entry.id);
       setView((v) => ({ tab: "summary", n: v.n + 1 }));
       if (mode === "text") {
@@ -366,8 +371,11 @@ export function StudyStudio() {
         onSelect={showKit}
         onNew={() => showKit(null)}
         importDisabled={busy}
+        accounts={accounts}
       />
       <OfflineBanner />
+      <AccountSession enabled={accounts} history={history} />
+      <SignInPrompt enabled={accounts} />
       {landing && <Hero onTrySample={trySample} />}
       <main
         className={`mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${

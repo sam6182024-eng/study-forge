@@ -32,7 +32,9 @@ import {
 } from "@/lib/gemini-files";
 import { looksLikeApiKey, parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "@/lib/retry";
 import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
-import { describeWait, kitCount, takeKit, visitorId } from "@/lib/visitor-limit";
+import { describeWait, kitCount, takeKit } from "@/lib/visitor-limit";
+import { limitKey } from "@/lib/limit-key";
+import { countEvent } from "@/lib/stats";
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
 import { instructionsFor, textPrompt } from "@/lib/ai/prompt";
 import {
@@ -90,6 +92,7 @@ function jsonError(
   retryAfterSeconds: number | null = null,
 ) {
   const body: ErrorBody = { error: message, code, retryAfterSeconds };
+  if (status >= 500 || code === "rate_limited") void countEvent("kit_failures");
   return Response.json(body, {
     status,
     headers: retryAfterSeconds ? { "Retry-After": String(retryAfterSeconds) } : undefined,
@@ -97,6 +100,7 @@ function jsonError(
 }
 
 function kitResponse(kit: StudyKit, cached: boolean) {
+  void countEvent("kits");
   return Response.json({ kit, cached });
 }
 
@@ -116,8 +120,9 @@ function userKeyFrom(request: Request) {
  * Returns an error response when it's used up, else a refund for failures.
  */
 async function charge(request: Request) {
-  const allowance = await takeKit(visitorId(request));
+  const allowance = await takeKit(await limitKey(request));
   if (!allowance.ok) {
+    void countEvent("limit_hits");
     return {
       denied: jsonError(
         `You've made ${kitCount(allowance.limit)} this hour on the free tier. Try again in ${describeWait(allowance.retryAfterSeconds)}, or use your own Gemini key.`,

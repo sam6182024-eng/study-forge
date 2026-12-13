@@ -1,6 +1,7 @@
 import { rejectBots } from "@/lib/bot-check";
 import { feedbackRequestSchema } from "@/lib/feedback-events";
 import { saveFeedback } from "@/lib/feedback-store";
+import { countEvent } from "@/lib/stats";
 import { describeWait, takeFeedback, visitorId } from "@/lib/visitor-limit";
 
 const MAX_BODY_BYTES = 32 * 1024;
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
 
   try {
     await saveFeedback(parsed.data);
+    void countEvent("feedback");
   } catch (error) {
     console.error("[feedback]", error instanceof Error ? error.message : error);
     return jsonError("Couldn't send that right now. Please try again.", 503);

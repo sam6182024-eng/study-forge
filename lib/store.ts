@@ -68,6 +68,10 @@ export type SavedKit = {
   srs?: Record<string, CardSchedule>;
   /** Questions asked about this kit, oldest first. */
   answers?: SavedAnswer[];
+  /** When the student cleared the questions (so sync doesn't bring them back). */
+  answersClearedAt?: number;
+  /** When anything in this saved kit last changed (ms). Missing on kits saved before sync. */
+  updatedAt?: number;
 };
 
 export const MASTERY_THRESHOLD = 80;
@@ -93,6 +97,9 @@ export function quizPercent(result: QuizResult | undefined) {
 const HISTORY_KEY = "studyforge:history";
 const THEME_KEY = "studyforge:theme";
 const ACTIVITY_KEY = "studyforge:activity";
+/** Kits deleted on this device that an account still has to hear about: id -> when. */
+const DELETED_KEY = "studyforge:deleted";
+const MAX_DELETED = 200;
 const MAX_HISTORY = 30;
 
 /* ---------------- generic localStorage-backed store ---------------- */
@@ -143,7 +150,17 @@ export function readHistory(): SavedKit[] {
   return cachedHistory;
 }
 
-function writeHistory(next: SavedKit[]) {
+/**
+ * Saves the kit list. Kits that are new or changed (a different object from what was read)
+ * get updatedAt = now, which is how sync tells which copy is newer. Sync itself writes with
+ * stamp: false, so merged kits keep their times.
+ */
+function writeHistory(next: SavedKit[], { stamp = true } = {}) {
+  if (stamp) {
+    const before = new Set(readHistory());
+    const now = Date.now();
+    next = next.map((k) => (before.has(k) ? k : { ...k, updatedAt: now }));
+  }
   let list = next.slice(0, MAX_HISTORY);
   // If storage is full, drop the oldest kits until it fits.
   while (list.length > 0) {
@@ -175,11 +192,59 @@ export function saveKit(kit: StudyKit, sourceNames: string[]): SavedKit {
 }
 
 export function deleteKit(id: string) {
+  rememberDeleted([id]);
   writeHistory(readHistory().filter((k) => k.id !== id));
 }
 
 export function clearHistory() {
+  rememberDeleted(readHistory().map((k) => k.id));
   writeHistory([]);
+}
+
+/* ---------------- sync support (see lib/cloud-sync.ts) ---------------- */
+
+function rememberDeleted(ids: string[]) {
+  if (ids.length === 0) return;
+  const now = Date.now();
+  const next = { ...readDeleted() };
+  for (const id of ids) next[id] = now;
+  const trimmed = Object.entries(next).sort((a, b) => b[1] - a[1]).slice(0, MAX_DELETED);
+  try {
+    localStorage.setItem(DELETED_KEY, JSON.stringify(Object.fromEntries(trimmed)));
+  } catch {}
+}
+
+/** Kits deleted on this device and not yet synced: id -> when. */
+export function readDeleted(): Record<string, number> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DELETED_KEY) ?? "{}") as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Forgets deletions the account now knows about. */
+export function forgetDeleted(ids: string[]) {
+  const next = { ...readDeleted() };
+  for (const id of ids) delete next[id];
+  try {
+    if (Object.keys(next).length) localStorage.setItem(DELETED_KEY, JSON.stringify(next));
+    else localStorage.removeItem(DELETED_KEY);
+  } catch {}
+}
+
+/** Replaces the kit list with the result of a sync, newest first, keeping their change times. */
+export function writeSyncedHistory(kits: SavedKit[]) {
+  writeHistory([...kits].sort((a, b) => b.createdAt - a.createdAt), { stamp: false });
+}
+
+/** Removes every kit from this browser without telling the account (signing out). */
+export function forgetLocalKits() {
+  writeHistory([], { stamp: false });
+  try {
+    localStorage.removeItem(DELETED_KEY);
+  } catch {}
 }
 
 export function toggleReview(kitId: string, cardId: string) {
@@ -296,7 +361,8 @@ export function recordAnswer(kitId: string, entry: SavedAnswer) {
 }
 
 export function clearAnswers(kitId: string) {
-  writeHistory(readHistory().map((k) => (k.id !== kitId ? k : { ...k, answers: [] })));
+  const now = Date.now();
+  writeHistory(readHistory().map((k) => (k.id !== kitId ? k : { ...k, answers: [], answersClearedAt: now })));
 }
 
 /** Remove questions just answered correctly. Leaves the saved exam score unchanged. */

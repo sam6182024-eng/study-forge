@@ -1,6 +1,7 @@
 import { pushConfigured, sendPush } from "@/lib/push";
 import { dayIn, reminderMessage } from "@/lib/reminder-schedule";
 import { claimDueReminders, deleteReminder, saveReminder } from "@/lib/reminder-store";
+import { getDb } from "@/lib/db";
 
 /**
  * Sends the flashcard reminders that are due. Vercel runs it every hour (the
@@ -56,8 +57,24 @@ async function run(request: Request) {
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, due.length) }, worker));
 
+  await tidyAccounts();
   console.info("[reminders]", JSON.stringify({ claimed: due.length, ...counts }));
   return Response.json({ claimed: due.length, ...counts });
+}
+
+/**
+ * Hourly housekeeping for accounts, riding on this job: deletes expired sign-in sessions (with
+ * their IP address and browser) and old sign-in rate-limit counters, as the Privacy page says.
+ */
+async function tidyAccounts() {
+  const db = getDb();
+  if (!db) return;
+  try {
+    await db.query(`DELETE FROM session WHERE "expiresAt" < now()`);
+    await db.query(`DELETE FROM "rateLimit" WHERE "lastRequest" < $1`, [Date.now() - 24 * 60 * 60 * 1000]);
+  } catch (error) {
+    console.warn("[accounts] tidy failed:", error instanceof Error ? error.message : error);
+  }
 }
 
 export const GET = run;

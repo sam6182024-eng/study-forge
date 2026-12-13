@@ -10,7 +10,8 @@ import {
   startUploadSession,
 } from "@/lib/gemini-files";
 import { type ApiErrorCode } from "@/lib/retry";
-import { checkKitAllowance, describeWait, kitCount, takeUpload, visitorId } from "@/lib/visitor-limit";
+import { checkKitAllowance, describeWait, kitCount, takeUpload } from "@/lib/visitor-limit";
+import { limitKey } from "@/lib/limit-key";
 
 const requestSchema = z.object({
   name: z.string().min(1).max(300),
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
     // Shared key only: refuse before the upload if this visitor can't generate
     // anyway, and cap upload sessions against storage abuse.
     if (!isUserKey) {
-      const id = visitorId(request);
+      const id = await limitKey(request);
       const allowance = await checkKitAllowance(id);
       const limited = allowance.ok ? await takeUpload(id) : allowance;
       if (!limited.ok) {

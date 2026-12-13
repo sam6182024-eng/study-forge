@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --import ./tests/ts-resolve.mjs --test \"tests/**/*.test.mjs\"",
-    "feedback": "node --env-file=.env.local scripts/feedback.mjs"
+    "feedback": "node --env-file=.env.local scripts/feedback.mjs",
+    "db:migrate": "node --import ./tests/ts-resolve.mjs --env-file=.env.local scripts/db-migrate.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",
@@ -17,6 +18,7 @@
     "@upstash/redis": "^1.41.1",
     "@vercel/analytics": "^2.0.1",
     "ai": "^7.0.188",
+    "better-auth": "^1.7.30",
     "botid": "^1.5.15",
     "jspdf": "^4.2.1",
     "katex": "^0.19.1",
@@ -24,6 +26,7 @@
     "next": "16.5.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "web-push": "^4.0.0",
@@ -32,6 +35,7 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",

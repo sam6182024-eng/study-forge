@@ -12,9 +12,10 @@ export default function PrivacyPage() {
   return (
     <InfoPage title="Privacy">
       <p>
-        StudyForge has no accounts and doesn&apos;t ask for your name or email. This page explains what happens to
-        what you give it. In short: your kits live in your browser, but making a kit sends your material to AI
-        providers, so <strong>don&apos;t upload anything private or confidential</strong>.
+        You can use StudyForge without an account, and it doesn&apos;t ask for your name or email unless you choose to
+        sign in. This page explains what happens to what you give it. In short: your kits live in your browser (and in
+        your account, if you sign in), but making a kit sends your material to AI providers, so{" "}
+        <strong>don&apos;t upload anything private or confidential</strong>.
       </p>
 
       <h2>Your kits stay in your browser</h2>
@@ -23,6 +24,35 @@ export default function PrivacyPage() {
         delete one kit, or clear them all, from the History menu. Clearing your browser&apos;s site data also removes
         them.
       </p>
+
+      <h2>If you sign in (optional)</h2>
+      <p>
+        Signing in with Google keeps your kits on all your devices and gives you your own hourly kit allowance. If you
+        do:
+      </p>
+      <ul>
+        <li>
+          Google tells StudyForge your <strong>name and email address</strong>. StudyForge never sees your Google
+          password, and doesn&apos;t use your Google account for anything else.
+        </li>
+        <li>
+          Your <strong>kits, flashcard progress, exam scores and saved questions</strong> are stored with your account
+          so they can sync. Up to 100 kits are kept.
+        </li>
+        <li>
+          Each sign-in records the time, your <strong>IP address and browser type</strong>, to keep your account safe.
+          These records are deleted when you sign out or after 30 days without use.
+        </li>
+        <li>
+          StudyForge&apos;s administrator can see your name, email, when you joined and were last active, and how many
+          kits your account keeps, but <strong>not what&apos;s in your kits</strong>. They can block or delete an
+          account that breaks the rules, and every such action is logged.
+        </li>
+        <li>
+          <strong>Delete account</strong> in the account menu deletes your account and every kit saved to it, right
+          away. Kits already on your devices stay there until you remove them.
+        </li>
+      </ul>
 
       <h2>Making a kit and asking questions</h2>
       <ul>
@@ -87,7 +117,8 @@ export default function PrivacyPage() {
 
       <h2>Where it runs</h2>
       <p>
-        StudyForge is hosted on Vercel. Shared kits, cached kits and answers, reminders, request counts and feedback are kept in
+        StudyForge is hosted on Vercel. Accounts and synced kits are kept in a Postgres database (Neon). Shared kits, cached kits and answers, reminders,
+        request counts, daily usage totals and feedback are kept in
         Upstash Redis.
       </p>
 
