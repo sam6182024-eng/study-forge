@@ -54,6 +54,14 @@ export type SavedAnswer = {
 
 const MAX_ANSWERS = 30;
 
+/** A test a kit is being studied for: a name ("Biology test") and a local date ("2027-01-15"). */
+export type KitExam = { name: string; date: string };
+
+/** The same test, whatever the name's case or spacing. */
+export function examKey(exam: KitExam) {
+  return `${exam.date}|${exam.name.trim().replace(/\s+/g, " ").toLowerCase()}`;
+}
+
 export type SavedKit = {
   id: string;
   createdAt: number;
@@ -72,6 +80,8 @@ export type SavedKit = {
   answersClearedAt?: number;
   /** When anything in this saved kit last changed (ms). Missing on kits saved before sync. */
   updatedAt?: number;
+  /** The test this kit is being studied for, if the student planned one. */
+  exam?: KitExam;
 };
 
 export const MASTERY_THRESHOLD = 80;
@@ -294,6 +304,34 @@ export function removeQuestion(kitId: string, questionId: string): boolean {
     },
   });
   return true;
+}
+
+/**
+ * Plans a test: `kitIds` get `next`, and kits that were in `previous` (when editing) but
+ * weren't chosen again leave it.
+ */
+export function saveExamPlan(previous: KitExam | null, next: KitExam, kitIds: string[]) {
+  const was = previous && examKey(previous);
+  writeHistory(
+    readHistory().map((k) => {
+      if (kitIds.includes(k.id)) {
+        return k.exam && k.exam.name === next.name && k.exam.date === next.date ? k : { ...k, exam: next };
+      }
+      return was && k.exam && examKey(k.exam) === was ? withoutExam(k) : k;
+    }),
+  );
+}
+
+/** Removes a test from every kit planned for it. */
+export function removeExamPlan(exam: KitExam) {
+  const key = examKey(exam);
+  writeHistory(readHistory().map((k) => (k.exam && examKey(k.exam) === key ? withoutExam(k) : k)));
+}
+
+function withoutExam(kit: SavedKit): SavedKit {
+  const rest = { ...kit };
+  delete rest.exam;
+  return rest;
 }
 
 function updateKit(kitId: string, changes: Partial<SavedKit>) {

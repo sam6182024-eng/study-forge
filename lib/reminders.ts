@@ -3,6 +3,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { DEFAULT_REMINDER_HOUR, dueEntries } from "./reminder-schedule";
 import type { SavedKit } from "./store";
+import { withExamDues } from "./exam-plan";
+import { localDay } from "./srs";
 
 /**
  * Flashcard reminders in the browser: turning them on and off, and keeping the server's copy of
@@ -121,7 +123,7 @@ function fingerprint(text: string) {
 }
 
 async function postSummary(subscription: PushSubscription, hour: number, history: SavedKit[], keepalive = false) {
-  const body = JSON.stringify({ subscription: subscription.toJSON(), hour, tz: timeZone(), entries: dueEntries(history) });
+  const body = JSON.stringify({ subscription: subscription.toJSON(), hour, tz: timeZone(), entries: dueEntries(withExamDues(history, localDay())) });
   const res = await fetch("/api/reminders", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -213,7 +215,7 @@ export async function syncReminders(history: SavedKit[], opts: { force?: boolean
     subscription: subscription.toJSON(),
     hour: settings.hour,
     tz: timeZone(),
-    entries: dueEntries(history),
+    entries: dueEntries(withExamDues(history, localDay())),
   });
   const fresh = settings.sentAt !== undefined && Date.now() - settings.sentAt < RESYNC_AFTER_MS;
   if (!opts.force && fresh && settings.sent === fingerprint(body)) return;

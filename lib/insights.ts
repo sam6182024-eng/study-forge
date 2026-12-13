@@ -3,7 +3,7 @@
  * the browser: streak, cards due, exam trend and weak topics.
  */
 import { examHistory, MASTERY_THRESHOLD, pointPercent, quizPercent, type SavedKit, type TopicScore } from "./store";
-import { addDays, type CardSchedule } from "./srs";
+import { addDays, effectiveDue, type CardSchedule } from "./srs";
 
 /** Days in a row with some studying, ending today (or yesterday, if today hasn't started yet). */
 export function studyStreak(days: string[], today: string) {
@@ -27,7 +27,7 @@ export function cardCounts(saved: SavedKit, today: string) {
   for (const card of saved.kit.flashcards) {
     const s: CardSchedule | undefined = saved.srs?.[card.id];
     if (!s) fresh++;
-    else if (s.due <= today) due++;
+    else if (effectiveDue(s, today, saved.exam?.date) <= today) due++;
   }
   return { due, fresh };
 }

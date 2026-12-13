@@ -140,7 +140,7 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
                             day: "numeric",
                           })}{" "}
                           · {item.kit.flashcards.length} cards
-                          {dueLabel(dueCards(item.kit.flashcards, item.srs, today).length)} ·{" "}
+                          {dueLabel(dueCards(item.kit.flashcards, item.srs, today, item.exam?.date).length)} ·{" "}
                           {item.kit.quiz.length} questions
                           {quizPercent(item.quizResult) != null &&
                             ` · ${quizPercent(item.quizResult)}%`}

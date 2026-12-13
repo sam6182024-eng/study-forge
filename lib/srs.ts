@@ -72,16 +72,41 @@ export function schedule(
   };
 }
 
-/** New cards and cards whose due date has arrived, in deck order. */
+/**
+ * The last days before a test (the test day and the two before it). Every card studied
+ * before then comes back once in them, however far off its own due date is.
+ */
+export const FINAL_REVIEW_DAYS = 3;
+
+/** The first day of the final review before a test on `examDate`. */
+export function finalReviewStart(examDate: string) {
+  return addDays(examDate, -(FINAL_REVIEW_DAYS - 1));
+}
+
+/**
+ * The day a studied card next needs review: its own due date, or the start of the final
+ * review before an upcoming test, if it would otherwise skip those days. A test that has
+ * passed changes nothing.
+ */
+export function effectiveDue(s: CardSchedule, today: string, examDate?: string) {
+  if (!examDate || examDate < today) return s.due;
+  const start = finalReviewStart(examDate);
+  if (s.due <= start) return s.due;
+  if (localDay(new Date(s.reviewedAt)) >= start) return s.due;
+  return start;
+}
+
+/** New cards and cards due by today (counting a coming test, if any), in deck order. */
 export function dueCards(
   cards: Flashcard[],
   srs: Record<string, CardSchedule> | undefined,
   today: string,
+  examDate?: string,
 ) {
   if (!today) return [];
   return cards.filter((c) => {
     const s = srs?.[c.id];
-    return !s || s.due <= today;
+    return !s || effectiveDue(s, today, examDate) <= today;
   });
 }
 
@@ -90,11 +115,14 @@ export function nextDueDay(
   cards: Flashcard[],
   srs: Record<string, CardSchedule> | undefined,
   today: string,
+  examDate?: string,
 ) {
   let next: string | null = null;
   for (const c of cards) {
-    const due = srs?.[c.id]?.due;
-    if (due && due > today && (!next || due < next)) next = due;
+    const s = srs?.[c.id];
+    if (!s) continue;
+    const due = effectiveDue(s, today, examDate);
+    if (due > today && (!next || due < next)) next = due;
   }
   return next;
 }

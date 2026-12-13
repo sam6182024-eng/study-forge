@@ -4,7 +4,8 @@ import { useState } from "react";
 import { BookOpen, Layers, ListChecks, LoaderCircle, MessageCircleQuestion, RotateCcw, Target } from "lucide-react";
 import { examHistory, masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
 import { weakTopics } from "@/lib/insights";
-import { dueCards, useToday } from "@/lib/srs";
+import { daysBetween, dueCards, useToday } from "@/lib/srs";
+import { untilText } from "@/lib/exam-plan";
 import { SummaryTab } from "./SummaryTab";
 import { FlashcardsTab } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
@@ -54,7 +55,9 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
     );
   };
   const { kit } = saved;
-  const dueCount = dueCards(kit.flashcards, saved.srs, useToday()).length;
+  const today = useToday();
+  const dueCount = dueCards(kit.flashcards, saved.srs, today, saved.exam?.date).length;
+  const exam = today && saved.exam && saved.exam.date >= today ? saved.exam : null;
   const percent = quizPercent(saved.quizResult);
   const missed = new Set(saved.quizResult?.missedIds ?? []);
   const reviewCount =
@@ -76,6 +79,12 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
                 timeStyle: "short",
               })}
               {percent != null && <span className="tabular-nums"> · Last exam {percent}%</span>}
+              {exam && (
+                <span className="text-ink">
+                  {" "}
+                  · {exam.name} {untilText(daysBetween(today, exam.date))}
+                </span>
+              )}
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight print:mt-0 print:text-[15pt]"><FormattedText text={kit.title} /></h1>
           </div>

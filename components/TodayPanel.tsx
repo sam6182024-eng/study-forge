@@ -7,6 +7,7 @@ import { cardCounts, examScores, studyStreak, weakTopics } from "@/lib/insights"
 import { FormattedText } from "./FormattedText";
 import { TrendNote } from "./ExamProgress";
 import { ReminderToggle } from "./ReminderToggle";
+import { ExamPlans } from "./ExamPlanner";
 import type { TabId } from "./Workspace";
 
 const SHOWN = 5;
@@ -48,7 +49,9 @@ export function TodayPanel({
     const { due, fresh } = cardCounts(saved, today);
     return { saved, due, fresh, scores: examScores(saved), weak: weakTopics(saved, 2) };
   });
+  // Kits planned for an upcoming test show under it instead.
   const todo = kits
+    .filter((k) => !(k.saved.exam && today && k.saved.exam.date >= today))
     .filter((k) => k.due + k.fresh > 0 || k.weak.length > 0)
     .sort((a, b) => b.due - a.due || b.weak.length - a.weak.length || b.fresh - a.fresh);
   const totalDue = kits.reduce((n, k) => n + k.due, 0);
@@ -56,7 +59,7 @@ export function TodayPanel({
 
   let nextDue: string | null = null;
   for (const { saved } of kits) {
-    const day = nextDueDay(saved.kit.flashcards, saved.srs, today);
+    const day = nextDueDay(saved.kit.flashcards, saved.srs, today, saved.exam?.date);
     if (day && (!nextDue || day < nextDue)) nextDue = day;
   }
 
@@ -65,7 +68,7 @@ export function TodayPanel({
       ? `All caught up.${nextDue ? ` Your next cards are due ${describeDays(daysBetween(today, nextDue))}.` : ""}`
       : [totalDue && `${plural(totalDue, "card")} to review`, totalFresh && `${totalFresh} new`]
           .filter(Boolean)
-          .join(" and ") + ` across ${plural(todo.filter((k) => k.due + k.fresh > 0).length, "kit")}`;
+          .join(" and ") + ` across ${plural(kits.filter((k) => k.due + k.fresh > 0).length, "kit")}`;
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 sm:p-7">
@@ -78,6 +81,8 @@ export function TodayPanel({
         </div>
         {today && <StreakBadge streak={streak} studiedToday={studiedToday} />}
       </div>
+
+      <ExamPlans history={history} onOpen={onOpen} />
 
       {todo.length > 0 && (
         <ul className="mt-5 divide-y divide-line rounded-xl border border-line">

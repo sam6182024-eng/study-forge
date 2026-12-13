@@ -457,7 +457,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
                       }`}
                     >
                       <span className="min-w-0 flex-1 truncate"><FormattedText text={k.kit.title} /></span>
-                      <DueBadge count={dueCards(k.kit.flashcards, k.srs, today).length} />
+                      <DueBadge count={dueCards(k.kit.flashcards, k.srs, today, k.exam?.date).length} />
                       {quizPercent(k.quizResult) != null && (
                         <span className="ml-auto shrink-0 text-xs tabular-nums">
                           {quizPercent(k.quizResult)}%

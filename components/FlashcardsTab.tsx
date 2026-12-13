@@ -38,7 +38,7 @@ function typing(e: KeyboardEvent) {
 export function FlashcardsTab({ saved }: { saved: SavedKit }) {
   const cards = saved.kit.flashcards;
   const today = useToday();
-  const due = dueCards(cards, saved.srs, today);
+  const due = dueCards(cards, saved.srs, today, saved.exam?.date);
   const [mode, setMode] = useState<Mode>("due");
   // Bumped to start a fresh due session (new queue snapshot).
   const [session, setSession] = useState(0);
@@ -205,8 +205,8 @@ function DueSession({
   }, [card, flipped, rate]);
 
   if (!card) {
-    const stillDue = dueCards(cards, saved.srs, today).length;
-    const next = nextDueDay(cards, saved.srs, today);
+    const stillDue = dueCards(cards, saved.srs, today, saved.exam?.date).length;
+    const next = nextDueDay(cards, saved.srs, today, saved.exam?.date);
     return (
       <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-center">
         <CalendarCheck className="mx-auto size-8 text-good" />
