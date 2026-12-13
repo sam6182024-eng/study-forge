@@ -1,0 +1,12 @@
+Enzymes — Bio unit 2
+• biological catalysts = speed up reactions, not used up
+• made of protein, each has an active site
+• lock + key: substrate fits active site exactly
+→ enzyme-substrate complex → products released
+• induced fit: active site changes shape slightly
+• optimum temp ≈ 37°C in humans
+too hot → bonds break → active site changes = DENATURED
+• pH: pepsin (stomach) best at pH 2, amylase pH 7
+• amylase: starch → maltose (saliva + pancreas)
+• protease: protein → amino acids
+• lipase: lipids → fatty acids + glycerol

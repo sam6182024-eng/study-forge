@@ -28,14 +28,54 @@ export async function countEvent(event: StatEvent, by = 1) {
   }
 }
 
-export type DayStats = { day: string } & Record<StatEvent, number>;
+/** Per AI model: kits it made, attempts that failed, and seconds students waited on those failures. */
+export type ModelStats = { made: number; failed: number; waited: number };
+const MODEL_FIELDS = { made: "model:", failed: "failed:", waited: "waited:" } as const;
+
+/**
+ * Counts one outcome for an AI model: a kit it made (fresh kits only, not cached ones), or a
+ * failed attempt and how long it took, to see how often each model delivers and what the
+ * free ones that fail cost in waiting.
+ */
+export async function countModel(model: string, outcome: { made: true } | { failedAfter: number }) {
+  const redis = getRedis();
+  if (!redis) return;
+  const key = `${PREFIX}:${utcDay()}`;
+  try {
+    if ("made" in outcome) {
+      await redis.hincrby(key, `${MODEL_FIELDS.made}${model}`, 1);
+    } else {
+      await redis.hincrby(key, `${MODEL_FIELDS.failed}${model}`, 1);
+      await redis.hincrby(key, `${MODEL_FIELDS.waited}${model}`, Math.round(outcome.failedAfter));
+    }
+  } catch (error) {
+    console.warn("[stats] count failed:", error instanceof Error ? error.message : error);
+  }
+}
+
+/** The per-model outcomes in one day's hash. */
+export function modelsOf(row: Record<string, unknown>): Record<string, ModelStats> {
+  const models: Record<string, ModelStats> = {};
+  for (const [field, value] of Object.entries(row)) {
+    for (const [stat, prefix] of Object.entries(MODEL_FIELDS) as [keyof ModelStats, string][]) {
+      if (!field.startsWith(prefix)) continue;
+      const model = field.slice(prefix.length);
+      models[model] ??= { made: 0, failed: 0, waited: 0 };
+      models[model][stat] = Number(value) || 0;
+    }
+  }
+  return models;
+}
+
+/** One day's counts, plus outcomes per AI model. */
+export type DayStats = { day: string; models: Record<string, ModelStats> } & Record<StatEvent, number>;
 
 /** The last `days` days, oldest first, with zeros for quiet days. */
 export async function readStats(days: number, now = Date.now()): Promise<DayStats[]> {
   const list = Array.from({ length: days }, (_, i) => utcDay(now - (days - 1 - i) * 86_400_000));
   const redis = getRedis();
   const zero = Object.fromEntries(STAT_EVENTS.map((e) => [e, 0])) as Record<StatEvent, number>;
-  if (!redis) return list.map((day) => ({ day, ...zero }));
+  if (!redis) return list.map((day) => ({ day, ...zero, models: {} }));
   const pipe = redis.pipeline();
   for (const day of list) pipe.hgetall(`${PREFIX}:${day}`);
   const rows = (await pipe.exec()) as (Record<string, unknown> | null)[];
@@ -43,6 +83,6 @@ export async function readStats(days: number, now = Date.now()): Promise<DayStat
     const row = rows[i] ?? {};
     const counts = { ...zero };
     for (const e of STAT_EVENTS) counts[e] = Number(row[e] ?? 0) || 0;
-    return { day, ...counts };
+    return { day, ...counts, models: modelsOf(row) };
   });
 }

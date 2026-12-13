@@ -9,7 +9,10 @@
     "lint": "eslint",
     "test": "node --import ./tests/ts-resolve.mjs --test \"tests/**/*.test.mjs\"",
     "feedback": "node --env-file=.env.local scripts/feedback.mjs",
-    "db:migrate": "node --import ./tests/ts-resolve.mjs --env-file=.env.local scripts/db-migrate.mjs"
+    "db:migrate": "node --import ./tests/ts-resolve.mjs --env-file=.env.local scripts/db-migrate.mjs",
+    "eval": "node --import ./tests/ts-resolve.mjs --env-file=.env.local scripts/kit-eval/run.mjs",
+    "eval:judge": "node --import ./tests/ts-resolve.mjs --env-file=.env.local scripts/kit-eval/judge.mjs",
+    "eval:report": "node --import ./tests/ts-resolve.mjs scripts/kit-eval/report.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",

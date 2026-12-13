@@ -12,6 +12,7 @@ import {
 import { blockAccount, markFeedback, removeAccount, removeFeedback, takeDownShare, unblockAccount } from "@/app/admin/actions";
 import { ConfirmSubmit, LocalTime, SubmitButton } from "./AdminControls";
 import { KitsChart } from "./KitsChart";
+import type { DayStats, ModelStats } from "@/lib/stats";
 
 /* Server components for each /admin tab. Plain forms and links, so everything works by keyboard
    and screen reader, and each action is a server action that re-checks the admin. */
@@ -111,7 +112,59 @@ export async function OverviewSection() {
         </table>
       </div>
       <p className="mt-3 text-sm text-muted">Daily numbers started being counted when the admin page was added.</p>
+      <ModelsTable days={data.days} />
     </section>
+  );
+}
+
+/**
+ * Outcomes per AI model over the shown days. A free model that fails often, or is slow to
+ * fail, makes students wait before the next model takes over.
+ */
+function ModelsTable({ days }: { days: DayStats[] }) {
+  const totals = new Map<string, ModelStats>();
+  for (const d of days) {
+    for (const [model, s] of Object.entries(d.models)) {
+      const t = totals.get(model) ?? { made: 0, failed: 0, waited: 0 };
+      totals.set(model, { made: t.made + s.made, failed: t.failed + s.failed, waited: t.waited + s.waited });
+    }
+  }
+  const rows = [...totals].sort((a, b) => b[1].made - a[1].made || b[1].failed - a[1].failed);
+  const all = rows.reduce((n, [, s]) => n + s.made, 0);
+  return (
+    <div className={`${card} mt-5 overflow-x-auto`}>
+      <table className="w-full text-sm">
+        <caption className="px-4 pt-4 text-left font-semibold">Which AI made the kits (last {days.length} days)</caption>
+        <thead>
+          <tr className="border-b border-line">
+            <th scope="col" className={th}>Model</th>
+            <th scope="col" className={th}>Kits made</th>
+            <th scope="col" className={th}>Share</th>
+            <th scope="col" className={th}>Failed tries</th>
+            <th scope="col" className={th}>Avg. wait when it failed</th>
+          </tr>
+        </thead>
+        <tbody className="tabular-nums">
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={5} className={`${td} text-left text-muted`}>
+                No kits counted yet. Cached kits aren&apos;t counted, only ones an AI made.
+              </td>
+            </tr>
+          ) : (
+            rows.map(([model, s]) => (
+              <tr key={model} className="border-b border-line last:border-0">
+                <th scope="row" className={`${td} text-left font-medium break-all`}>{model}</th>
+                <td className={td}>{s.made}</td>
+                <td className={td}>{all ? `${Math.round((s.made / all) * 100)}%` : "–"}</td>
+                <td className={td}>{s.failed}</td>
+                <td className={td}>{s.failed ? `${Math.round(s.waited / s.failed)}s` : "–"}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

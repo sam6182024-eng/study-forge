@@ -22,6 +22,7 @@ import {
   cleanStyles,
   KIT_STYLES,
   MAX_FOCUS_CHARS,
+  MAX_PAGES,
   type StudyKit,
 } from "@/lib/schema";
 import {
@@ -40,9 +41,9 @@ import { looksLikeApiKey, parseRetryAfterSeconds, USER_KEY_HEADER, type ApiError
 import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
 import { describeWait, kitCount, takeKit } from "@/lib/visitor-limit";
 import { limitKey } from "@/lib/limit-key";
-import { countEvent } from "@/lib/stats";
+import { countEvent, countModel } from "@/lib/stats";
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
-import { focusReminder, instructionsFor, textPrompt } from "@/lib/ai/prompt";
+import { filesPrompt, instructionsFor, textPrompt } from "@/lib/ai/prompt";
 import {
   ClientGoneError,
   generateKitWith,
@@ -83,6 +84,8 @@ const filesRequest = z.object({
     )
     .min(1, "Upload at least one file.")
     .max(MAX_FILES, `Upload at most ${MAX_FILES} files.`),
+  /** Pages chosen in all; it only sets how many cards and questions to ask for. Older pages don't send it. */
+  pages: z.number().int().min(1).max(MAX_PAGES).optional(),
 });
 
 const textRequest = z.object({
@@ -235,13 +238,16 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
         providers,
         {
           instructions: instructionsFor(input.detailLevel, optionsOf(input)),
-          messages: [{ role: "user", content: textPrompt(input.text, input.sourceNames, input.focus) }],
+          messages: [
+            { role: "user", content: textPrompt(input.text, input.sourceNames, input.focus, input.detailLevel) },
+          ],
           detailLevel: input.detailLevel,
           options: optionsOf(input),
         },
         hooks,
       );
       console.info(`[generate-study-kit] text kit from ${provider} (${model})`);
+      void countModel(model, { made: true });
       return kit;
     },
     async (outcome) => {
@@ -340,9 +346,12 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
         content: [
           {
             type: "text",
-            text: `Create a study kit from these ${fileParts.length} file(s): ${refs
-              .map((f) => f.name)
-              .join(", ")}.${focusReminder(input.focus)}`,
+            text: filesPrompt(
+              refs.map((f) => f.name),
+              input.pages ?? refs.length,
+              input.detailLevel,
+              input.focus,
+            ),
           },
           ...fileParts,
         ],
@@ -358,7 +367,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     request,
     input.detailLevel,
     async (hooks) => {
-      const { kit } = await generateKitWith(
+      const { kit, model } = await generateKitWith(
         geminiProviders(activeKey),
         {
           instructions: instructionsFor(input.detailLevel, optionsOf(input)),
@@ -368,6 +377,8 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
         },
         hooks,
       );
+      console.info(`[generate-study-kit] file kit from gemini (${model})`);
+      void countModel(model, { made: true });
       return kit;
     },
     async (outcome) => {
@@ -548,6 +559,7 @@ async function streamedKit(
       if (lastPreview) write({ type: "reset" });
       lastPreview = "";
     },
+    onAttemptFailed: (model, seconds) => void countModel(model, { failedAfter: seconds }),
   };
 
   const job: Promise<Outcome> = produce(hooks).then(

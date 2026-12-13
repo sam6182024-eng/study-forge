@@ -216,14 +216,15 @@ async function postGenerate(payload: object, userKey: string | null, onPreview?:
 /** How the kit should be made: detail level, plus any style and focus. */
 export type KitSettings = KitOptions & { detailLevel: DetailLevel };
 
-/** Asks the server to build a study kit from already-uploaded files. */
+/** Asks the server to build a study kit from already-uploaded files with `pages` pages in all. */
 export function generateKit(
   refs: UploadedFileRef[],
+  pages: number,
   settings: KitSettings,
   userKey: string | null = null,
   onPreview?: PreviewHandler,
 ) {
-  return postGenerate({ source: "files", files: refs, ...settings }, userKey, onPreview);
+  return postGenerate({ source: "files", files: refs, pages, ...settings }, userKey, onPreview);
 }
 
 /** Asks the server to build a study kit from pasted or extracted text. */

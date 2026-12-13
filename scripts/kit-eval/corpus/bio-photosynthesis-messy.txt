@@ -1,0 +1,19 @@
+bio ch4 - photosynthesis (my notes, test fri!!)
+
+- happens in chloroplasts (mostly leaf mesophyll cells)
+- overall eqn: 6CO2 + 6H2O --(light)--> C6H12O6 + 6O2
+- 2 stages:
+  1) light dep. rxns -> thylakoid membrane
+     * chlorophyll a/b absorb red + blue, reflect green (why leaves look green)
+     * water split = photolysis -> O2 released (by-product!!)
+     * makes ATP + NADPH
+  2) calvin cycle (light indep.) -> stroma
+     * RuBisCO fixes CO2 onto RuBP (5C)
+     * uses ATP + NADPH from stage 1
+     * makes G3P -> some -> glucose, rest regenerates RuBP
+- limiting factors: light intensity, CO2 conc, temp
+  - temp too high (~40C+) enzymes denature
+  - greenhouses: farmers add CO2 / paraffin heaters to boost growth
+- test for starch: iodine -> blue-black
+- dont confuse w/ respiration: photosynth STORES energy, resp RELEASES it
+- teacher said: know the equation + where each stage happens!!

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, FlaskConical, KeyRound, Layers, ListChecks, X } from "lucide-react";
 import {
   cleanFocus,
+  MAX_PAGES,
   MAX_PASTE_CHARS,
   MAX_TEXT_CHARS,
   type DetailLevel,
@@ -68,7 +69,7 @@ type Fallback = { message: string; reason: FallbackReason };
 /** What the chosen files become: text for the free text models, or files for Gemini to read. */
 type PreparedFiles =
   | { kind: "text"; text: string; names: string[] }
-  | { kind: "files"; files: File[]; names: string[] };
+  | { kind: "files"; files: File[]; names: string[]; pages: number };
 
 const isPdf = (f: PendingFile) => f.file.type === "application/pdf";
 
@@ -107,7 +108,12 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
       return slicePdf(f.file, from, to).catch(() => f.file);
     }),
   );
-  return { kind: "files", files: prepared, names };
+  const pages = files.reduce((n, f) => {
+    if (!isPdf(f) || typeof f.pages !== "number") return n + 1;
+    const { from, to } = pageRange(f);
+    return n + to - from + 1;
+  }, 0);
+  return { kind: "files", files: prepared, names, pages: Math.min(MAX_PAGES, pages) };
 }
 
 /** `accounts`: whether Google sign-in is set up on the server (decided when the page is built). */
@@ -143,7 +149,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
    * retries, plus the key they were uploaded with (they belong to that key's
    * Google project).
    */
-  const kept = useRef<{ refs: UploadedFileRef[]; userKey: string | null; names: string[] } | null>(null);
+  const kept = useRef<{ refs: UploadedFileRef[]; userKey: string | null; names: string[]; pages: number } | null>(null);
   const autoRetries = useRef(0);
 
   const active = history.find((k) => k.id === activeId) ?? null;
@@ -190,7 +196,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
         // A retry reuses the files the server kept with Google.
         names = kept.current.names;
         generating();
-        result = await generateKit(kept.current.refs, settings, userKey, setPreview);
+        result = await generateKit(kept.current.refs, kept.current.pages, settings, userKey, setPreview);
       } else {
         setLoadingMessage(LOADING_STEPS[0]);
         const prepared = await prepareFiles(files);
@@ -205,10 +211,10 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
             (sent, total) => setUploadProgress({ sent, total }),
             userKey,
           );
-          kept.current = { refs, userKey, names };
+          kept.current = { refs, userKey, names, pages: prepared.pages };
           setUploadProgress(null);
           generating();
-          result = await generateKit(refs, settings, userKey, setPreview);
+          result = await generateKit(refs, prepared.pages, settings, userKey, setPreview);
         }
       }
 

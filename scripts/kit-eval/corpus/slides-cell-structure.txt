@@ -1,0 +1,41 @@
+BIO 101 – Cell Structure and Function
+Dr. A. Rahman – Week 3
+
+Slide 2
+Learning outcomes
+• Compare prokaryotic and eukaryotic cells
+• Describe the function of the main organelles
+• Explain why cells are small
+
+BIO 101 – Week 3 – Page 2
+Slide 3
+Prokaryotes vs eukaryotes
+• Prokaryotes: no nucleus, DNA in nucleoid region, e.g. bacteria
+• Size: 1–10 µm
+• Eukaryotes: nucleus + membrane-bound organelles, e.g. plants, animals, fungi
+• Size: 10–100 µm
+• Both have: cell membrane, cytoplasm, ribosomes, DNA
+
+BIO 101 – Week 3 – Page 3
+Slide 4
+Organelles (animal cell)
+• Nucleus – contains DNA, controls cell activities
+• Mitochondria – aerobic respiration, releases energy (ATP)
+• Ribosomes – protein synthesis (70S in prokaryotes, 80S in eukaryotes)
+• Rough ER – ribosomes attached, transports proteins
+• Golgi apparatus – modifies + packages proteins
+• Lysosomes – digestive enzymes
+
+BIO 101 – Week 3 – Page 4
+Slide 5
+Plant cells also have…
+• Cell wall (cellulose) – support, stops cell bursting
+• Chloroplasts – photosynthesis
+• Large permanent vacuole – cell sap, keeps cell turgid
+
+BIO 101 – Week 3 – Page 5
+Slide 6
+Why are cells small?
+• Surface area : volume ratio decreases as size increases
+• e.g. cube 1 cm → SA:V = 6:1; cube 3 cm → SA:V = 2:1
+• Small cells exchange substances (O2, glucose, waste) fast enough by diffusion

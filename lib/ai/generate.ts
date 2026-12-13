@@ -196,6 +196,8 @@ export type GenerateHooks = {
   onReset?: () => void;
   /** Aborts when the browser goes away. */
   signal?: AbortSignal;
+  /** An attempt on `model` failed after `seconds` (not counting a browser that went away). */
+  onAttemptFailed?: (model: string, seconds: number) => void;
 };
 
 /** One streamed attempt on one provider. Throws on any failure. */
@@ -284,6 +286,7 @@ export async function generateKitWith(
     }
     for (let attempt = 1; attempt <= 2; attempt++) {
       let streamed = false;
+      const started = Date.now();
       try {
         const kit = await streamKit(
           provider,
@@ -299,6 +302,7 @@ export async function generateKitWith(
         const error = RetryError.isInstance(caught) ? caught.lastError : caught;
         if (error instanceof ClientGoneError) throw error;
         lastError = error;
+        hooks.onAttemptFailed?.(modelId(provider), (Date.now() - started) / 1000);
         if (streamed) hooks.onReset?.();
         // Message and status only; request details can include the notes.
         console.warn(

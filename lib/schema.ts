@@ -158,6 +158,33 @@ export function normaliseLearningPoints<T extends { learningPoints: LearningPoin
 
 const filled = (s: string) => s.trim().length > 0;
 
+/** An option that points at the others ("all of the above", "both A and B") must keep its place. */
+const POSITIONAL = /\b(above|below)\b|\bboth [A-D]\b|\b[A-D] and [A-D]\b/i;
+
+/**
+ * Shuffles a question's options and moves correctIndex with them. Models put the answer in the
+ * second or third place far more often than chance (and almost never last), so a student could
+ * guess. The order comes from the question's own text, so the same question always gets the same order.
+ */
+export function shuffleOptions<Q extends { question: string; options: string[]; correctIndex: number }>(q: Q): Q {
+  if (q.options.some((o) => POSITIONAL.test(o))) return q;
+  // FNV-1a hash of the question as the seed, then a small PRNG (mulberry32) for Fisher-Yates.
+  let seed = 2166136261;
+  for (const ch of q.question + q.options.join("|")) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const order = q.options.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { ...q, options: order.map((i) => q.options[i]), correctIndex: order.indexOf(q.correctIndex) };
+}
+
 /** Normalises a process flow to "A → B → C", or "" if it isn't a sequence. */
 function cleanFlow(flow: string) {
   const steps = flow
@@ -170,7 +197,7 @@ function cleanFlow(flow: string) {
 /**
  * Cleans up a freshly generated kit: trims every list to KIT_LIMITS, drops
  * malformed quiz questions and empty items, gives cards and questions fresh
- * unique ids, and records the detail level (and any style or focus) it was made with.
+ * unique ids, shuffles answer options, and records the detail level (and any style or focus) it was made with.
  */
 export function normaliseKit(
   kit: GeneratedKit,
@@ -178,7 +205,7 @@ export function normaliseKit(
   options: KitOptions = NO_KIT_OPTIONS,
 ): StudyKit {
   const { summary } = kit;
-  return normaliseLearningPoints({
+  const fresh = normaliseLearningPoints({
     ...kit,
     summary: {
       tldr: summary.tldr.trim(),
@@ -208,8 +235,12 @@ export function normaliseKit(
     quiz: kit.quiz
       .filter(wellFormed)
       .slice(0, KIT_LIMITS.quiz)
-      .map((q, i) => ({ ...q, id: `q${i + 1}`, topic: matchTopic(q.topic, summary.sections) })),
+      .map((q, i) => shuffleOptions({ ...q, id: `q${i + 1}`, topic: matchTopic(q.topic, summary.sections) })),
   });
+  return {
+    ...fresh,
+    learningPoints: fresh.learningPoints.map((lp) => ({ ...lp, miniQuiz: lp.miniQuiz.map(shuffleOptions) })),
+  };
 }
 
 /** The section heading a question's topic names (ignoring case and spacing), or "" if none. */

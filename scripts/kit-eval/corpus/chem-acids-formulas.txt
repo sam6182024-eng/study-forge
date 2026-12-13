@@ -1,0 +1,16 @@
+Acids, bases and pH
+
+An acid is a substance that releases hydrogen ions (H+) in water; a base accepts H+ ions. Alkalis are bases that dissolve in water and release hydroxide ions (OH-).
+
+Strong acids ionise completely in water: hydrochloric acid HCl, sulfuric acid H2SO4 and nitric acid HNO3. Weak acids ionise only partly, for example ethanoic acid CH3COOH, which sets up an equilibrium: CH3COOH <-> CH3COO- + H+.
+
+pH = -log10[H+]. A neutral solution at 25 deg C has pH 7, because [H+] = 1 x 10^-7 mol/dm3. Each pH unit is a tenfold change in [H+]: a solution of pH 3 has 100 times more H+ ions than one of pH 5.
+
+Neutralisation: acid + base -> salt + water. The ionic equation is H+ + OH- -> H2O. Examples:
+HCl + NaOH -> NaCl + H2O
+H2SO4 + 2 KOH -> K2SO4 + 2 H2O
+Acid + metal carbonate -> salt + water + carbon dioxide, e.g. CaCO3 + 2 HCl -> CaCl2 + H2O + CO2.
+
+Indicators: universal indicator turns red in strong acid, green at pH 7 and purple in strong alkali. Phenolphthalein is colourless in acid and pink in alkali (changes around pH 8.2-10).
+
+Titration finds an unknown concentration: moles = concentration x volume (dm3). If 25.0 cm3 of NaOH is neutralised by 20.0 cm3 of 0.100 mol/dm3 HCl, moles HCl = 0.100 x 0.0200 = 0.00200 mol, so [NaOH] = 0.00200 / 0.0250 = 0.0800 mol/dm3.
