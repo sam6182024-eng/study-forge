@@ -1,0 +1,109 @@
+/**
+ * End-to-end checks of the public, machine-readable endpoints against a running site.
+ * Skipped unless BASE_URL is set, e.g. (PowerShell):
+ *   $env:BASE_URL = "https://study-forge-liard.vercel.app"; npm test
+ * or against `next start`: BASE_URL=http://localhost:3000 npm test
+ */
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { llmsTxtProblems, markdownLinks } from "./llms-format.mjs";
+
+const BASE = process.env.BASE_URL?.replace(/\/$/, "");
+const MISSING = "/__no-such-page-check";
+
+const get = (path, accept) => fetch(`${BASE}${path}`, { headers: accept ? { Accept: accept } : {}, redirect: "follow" });
+const varyHas = (res, name) =>
+  (res.headers.get("vary") ?? "")
+    .split(",")
+    .map((v) => v.trim().toLowerCase())
+    .includes(name.toLowerCase());
+
+describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a running site" }, () => {
+  test("/ with Accept: text/markdown is Markdown, with Vary: Accept", async () => {
+    const res = await get("/", "text/markdown");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /^text\/markdown/);
+    assert.ok(varyHas(res, "Accept"), `Vary: ${res.headers.get("vary")}`);
+    const body = await res.text();
+    assert.ok(body.startsWith("# StudyForge\n"));
+    assert.deepEqual(llmsTxtProblems(body), []);
+  });
+
+  test("/ with Accept: text/html is still the HTML page", async () => {
+    const res = await get("/", "text/html");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /^text\/html/);
+    assert.match(await res.text(), /<html/);
+  });
+
+  test("a missing page with Accept: text/markdown is a 404 in Markdown with links", async () => {
+    const res = await get(MISSING, "text/markdown");
+    assert.equal(res.status, 404);
+    assert.match(res.headers.get("content-type") ?? "", /^text\/markdown/);
+    const body = await res.text();
+    assert.ok(body.length >= 20);
+    const links = markdownLinks(body);
+    assert.ok(links.some((l) => l.endsWith("/llms.txt")));
+    assert.ok(links.some((l) => l.endsWith("/sitemap.xml")));
+  });
+
+  test("a missing page in a browser is still the HTML 404", async () => {
+    const res = await get(MISSING, "text/html");
+    assert.equal(res.status, 404);
+    assert.match(res.headers.get("content-type") ?? "", /^text\/html/);
+  });
+
+  test("/llms.txt follows the llms.txt format", async () => {
+    const res = await get("/llms.txt");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /^text\/plain/);
+    const body = await res.text();
+    assert.deepEqual(llmsTxtProblems(body), []);
+    assert.match(body, /When to use StudyForge/);
+  });
+
+  test("/robots.txt allows crawling and points at the sitemap", async () => {
+    const res = await get("/robots.txt");
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    assert.match(body, /^User-Agent: \*$/m);
+    assert.match(body, /^Allow: \/$/m);
+    assert.match(body, /^Disallow: \/api\/$/m);
+    assert.match(body, /^Sitemap: https?:\/\/\S+\/sitemap\.xml$/m);
+  });
+
+  test("/sitemap.xml lists the public pages and each one loads", async () => {
+    const res = await get("/sitemap.xml");
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /xml/);
+    const body = await res.text();
+    assert.match(body, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+    const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert.equal(locs.length, 3);
+    for (const loc of locs) {
+      // The sitemap holds production URLs; fetch the same paths on the site under test.
+      const path = new URL(loc).pathname;
+      const page = await get(path, "text/html");
+      assert.equal(page.status, 200, path);
+    }
+  });
+
+  test("the home page has a canonical link and valid WebApplication JSON-LD", async () => {
+    const html = await (await get("/", "text/html")).text();
+    assert.match(html, /<link rel="canonical" href="https?:\/\/[^"]+"/);
+    const script = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    assert.ok(script, "no JSON-LD script");
+    const ld = JSON.parse(script[1]);
+    assert.equal(ld["@type"], "WebApplication");
+    assert.equal(ld.name, "StudyForge");
+    assert.ok(ld.keywords);
+  });
+
+  test("/about and /privacy load with their own canonical links", async () => {
+    for (const path of ["/about", "/privacy"]) {
+      const res = await get(path, "text/html");
+      assert.equal(res.status, 200, path);
+      assert.match(await res.text(), new RegExp(`<link rel="canonical" href="[^"]+${path}"`));
+    }
+  });
+});
