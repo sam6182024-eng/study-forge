@@ -5,6 +5,7 @@ import { BookOpen, FlaskConical, KeyRound, Layers, ListChecks, X } from "lucide-
 import { MAX_PASTE_CHARS, MAX_TEXT_CHARS, type DetailLevel, type UploadedFileRef } from "@/lib/schema";
 import { quizPercent, readHistory, saveKit, useHistory } from "@/lib/store";
 import { LAUNCH_PARAMS, readLaunchParams } from "@/lib/launch-params";
+import { useReminderSync } from "@/lib/reminders";
 import { dueCards, useToday } from "@/lib/srs";
 import {
   ApiError,
@@ -99,6 +100,8 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
 
 export function StudyStudio() {
   const history = useHistory();
+  // Flashcard reminders, when on, follow the due cards as the student studies.
+  useReminderSync(history);
   const today = useToday();
   const hasUserKey = useHasUserKey();
   const [files, setFiles] = useState<PendingFile[]>([]);
@@ -283,16 +286,19 @@ export function StudyStudio() {
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   useEffect(() => initFake429FromUrl(), []);
 
-  // Launch links: ?open=<id> from a shared kit, ?sample from the app shortcut, and text shared
-  // to the installed app (see lib/launch-params.ts).
+  // Launch links: ?open=<id> from a shared kit, ?review=<id> from a flashcard reminder, ?sample
+  // from the app shortcut, and text shared to the installed app (see lib/launch-params.ts).
   const trySampleRef = useRef(trySample);
+  const showKitRef = useRef(showKit);
   useEffect(() => {
     trySampleRef.current = trySample;
+    showKitRef.current = showKit;
   });
   useEffect(() => {
     function applyLaunch(href: string) {
       const launch = readLaunchParams(new URL(href).searchParams, MAX_PASTE_CHARS);
       if (launch?.kind === "open") setActiveId(launch.id);
+      else if (launch?.kind === "review") showKitRef.current(launch.id, "flashcards");
       else if (launch?.kind === "sample") trySampleRef.current();
       else if (launch?.kind === "shared") {
         setMode("text");
@@ -313,6 +319,15 @@ export function StudyStudio() {
     launchQueue?.setConsumer((params) => {
       if (params.targetURL) applyLaunch(params.targetURL);
     });
+
+    // Tapping a reminder while StudyForge is open: the service worker focuses this window and
+    // passes the reminder's link along.
+    const onWorkerMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type === "launch" && typeof data.url === "string") applyLaunch(data.url);
+    };
+    navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
+    return () => navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
   }, []);
 
   // Clean up kept uploads if the tab closes mid-retry.

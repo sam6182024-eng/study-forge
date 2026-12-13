@@ -136,6 +136,30 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     assert.match(html, /<meta name="google-site-verification" content="0XHaSQRXq51DgBbf0nbkeK9t90aS3d_Gu1ynE5Xk7b4"/);
   });
 
+  test("reminders: GET gives the VAPID public key", async () => {
+    const res = await get("/api/reminders");
+    assert.equal(res.status, 200);
+    const { publicKey } = await res.json();
+    assert.match(publicKey, /^[A-Za-z0-9_-]{80,}$/);
+  });
+
+  test("reminders: a bad request is refused, never saved", async () => {
+    const res = await fetch(`${BASE}/api/reminders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscription: { endpoint: "https://evil.example/x", keys: {} }, hour: 99 }),
+    });
+    // 400 from validation, or 403 when the bot check (live site) stops a script first.
+    assert.ok([400, 403].includes(res.status), `status ${res.status}`);
+  });
+
+  test("reminders: the hourly job refuses calls without the cron secret", async () => {
+    for (const headers of [{}, { Authorization: "Bearer wrong" }]) {
+      const res = await fetch(`${BASE}/api/reminders/send`, { method: "POST", headers });
+      assert.equal(res.status, 401);
+    }
+  });
+
   test("the service worker is served from the root scope", async () => {
     const res = await get("/sw.js");
     assert.equal(res.status, 200);

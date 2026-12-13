@@ -6,6 +6,7 @@
  * - /_next/static: content-hashed, so served from the cache once stored.
  * - Icons and the manifest: cache, refreshed in the background.
  * - Everything else (the API, analytics, the bot check, RSC requests): straight to the network.
+ * - Push messages: flashcard reminders, shown as notifications that open the kit when tapped.
  */
 const VERSION = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? "dev";
 
@@ -46,6 +47,42 @@ self.addEventListener("message", (event) => {
     const urls = event.data.urls.filter((u) => typeof u === "string" && u.startsWith("/_next/static/"));
     event.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(urls.map((u) => c.match(u).then((hit) => hit || c.add(u))))));
   }
+});
+
+// Flashcard reminders (sent by /api/reminders/send): "12 flashcards due".
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {}
+  const title = typeof data.title === "string" ? data.title : "Flashcards due";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "Open StudyForge to review them.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: typeof data.tag === "string" ? data.tag : "due-cards",
+      data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/" },
+    }),
+  );
+});
+
+// Tapping it opens the kit on its Flashcards tab: in the open window if there is one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.find((c) => new URL(c.url).origin === self.location.origin);
+      if (open) {
+        await open.focus();
+        open.postMessage({ type: "launch", url });
+        return;
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
 });
 
 async function trim(cache) {

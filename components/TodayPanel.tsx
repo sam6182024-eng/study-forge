@@ -6,6 +6,7 @@ import { daysBetween, describeDays, nextDueDay, useToday } from "@/lib/srs";
 import { cardCounts, examScores, studyStreak, weakTopics } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
 import { TrendNote } from "./ExamProgress";
+import { ReminderToggle } from "./ReminderToggle";
 import type { TabId } from "./Workspace";
 
 const SHOWN = 5;
@@ -134,6 +135,8 @@ export function TodayPanel({
           And {plural(todo.length - SHOWN, "more kit")} with cards due: open them from History.
         </p>
       )}
+
+      <ReminderToggle history={history} />
 
       <p className="mt-5 text-xs text-muted">
         New notes? Add them <span className="lg:hidden">below</span><span className="max-lg:hidden">on the left</span>.{" "}

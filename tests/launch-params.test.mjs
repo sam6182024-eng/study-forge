@@ -16,6 +16,11 @@ test("?open=<id> opens a saved kit, ahead of anything else", () => {
   assert.deepEqual(read("open=abc123&sample"), { kind: "open", id: "abc123" });
 });
 
+test("?review=<id> opens a saved kit on its flashcards (from a reminder)", () => {
+  assert.deepEqual(read("review=abc123"), { kind: "review", id: "abc123" });
+  assert.deepEqual(read("review=abc123&sample"), { kind: "review", id: "abc123" });
+});
+
 test("?sample opens the sample kit, with or without a value", () => {
   assert.deepEqual(read("sample"), { kind: "sample" });
   assert.deepEqual(read("sample=1"), { kind: "sample" });
@@ -49,5 +54,5 @@ test("shared text is cut to the paste box limit", () => {
 });
 
 test("LAUNCH_PARAMS names every parameter the reader uses", () => {
-  assert.deepEqual([...LAUNCH_PARAMS].sort(), ["open", "sample", "text", "title", "url"]);
+  assert.deepEqual([...LAUNCH_PARAMS].sort(), ["open", "review", "sample", "text", "title", "url"]);
 });

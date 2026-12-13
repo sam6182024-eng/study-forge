@@ -56,6 +56,16 @@ export default function PrivacyPage() {
         the last time it was shared. Anyone with the link can read it, so only share it with people you mean to.
       </p>
 
+      <h2>Flashcard reminders</h2>
+      <p>
+        Reminders are off unless you turn them on. When they&apos;re on, our server keeps what it needs to send one
+        notification a day: your browser&apos;s push address (from Google, Mozilla, Apple or Microsoft, depending on
+        your browser), the time you picked and your time zone, and, for each kit with cards you&apos;ve studied, its
+        title and how many cards are due on which days. It never gets your flashcards or notes. Turning reminders off
+        deletes all of it, and it&apos;s deleted on its own if you don&apos;t open StudyForge for 90 days. The
+        notifications themselves go through your browser&apos;s push service.
+      </p>
+
       <h2>Keeping the free service working</h2>
       <ul>
         <li>
@@ -63,8 +73,8 @@ export default function PrivacyPage() {
           Each count is deleted after an hour.
         </li>
         <li>
-          A bot check (Vercel BotID) runs when you make a kit, upload files, ask a question, share a kit or send
-          feedback.
+          A bot check (Vercel BotID) runs when you make a kit, upload files, ask a question, share a kit, send
+          feedback or turn reminders on or off.
         </li>
         <li>Page views are counted with Vercel Web Analytics, which doesn&apos;t use cookies.</li>
       </ul>
@@ -77,7 +87,7 @@ export default function PrivacyPage() {
 
       <h2>Where it runs</h2>
       <p>
-        StudyForge is hosted on Vercel. Shared kits, cached kits and answers, request counts and feedback are kept in
+        StudyForge is hosted on Vercel. Shared kits, cached kits and answers, reminders, request counts and feedback are kept in
         Upstash Redis.
       </p>
 

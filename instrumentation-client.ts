@@ -20,5 +20,8 @@ initBotId({
     { path: "/api/share", method: "POST" },
     // Stores feedback and problem reports in the database.
     { path: "/api/feedback", method: "POST" },
+    // Saves or deletes a flashcard reminder (the server then sends push notifications).
+    { path: "/api/reminders", method: "POST" },
+    { path: "/api/reminders", method: "DELETE" },
   ],
 });

@@ -3,14 +3,16 @@
  * removed from the address bar.
  *
  * - ?open=<id>: a saved kit ("Save to my kits" on a shared link lands here).
+ * - ?review=<id>: a saved kit on its Flashcards tab (tapping a flashcard reminder).
  * - ?sample: the built-in sample kit (the "Try the sample kit" app shortcut in the manifest).
  * - ?title=&text=&url=: text shared to the installed app from another app (the manifest's
  *   share_target). It lands in the paste box, ready to generate.
  */
-export const LAUNCH_PARAMS = ["open", "sample", "title", "text", "url"] as const;
+export const LAUNCH_PARAMS = ["open", "review", "sample", "title", "text", "url"] as const;
 
 export type Launch =
   | { kind: "open"; id: string }
+  | { kind: "review"; id: string }
   | { kind: "sample" }
   | { kind: "shared"; text: string }
   | null;
@@ -18,6 +20,8 @@ export type Launch =
 export function readLaunchParams(params: URLSearchParams, maxChars: number): Launch {
   const open = params.get("open");
   if (open) return { kind: "open", id: open };
+  const review = params.get("review");
+  if (review) return { kind: "review", id: review };
   if (params.has("sample")) return { kind: "sample" };
 
   const title = params.get("title")?.trim() ?? "";
