@@ -119,6 +119,23 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
 }
 
 /**
+ * What to tell the student when making a kit fails. Our API's own messages are already written
+ * for students; the browser's network errors ("Failed to fetch", "Load failed") are not.
+ */
+function friendlyError(e: unknown, mode: InputMode) {
+  const kept = `Your ${mode === "text" ? "text is" : "files are"} still here.`;
+  if (e instanceof ApiError) {
+    return /^Request failed \(\d+\)\.$/.test(e.message)
+      ? `Something went wrong on our side. ${kept} Try again in a moment.`
+      : e.message;
+  }
+  if (e instanceof TypeError || (typeof navigator !== "undefined" && !navigator.onLine)) {
+    return `We couldn't reach StudyForge. Check your internet connection, then try again. ${kept}`;
+  }
+  return e instanceof Error && e.message ? e.message : `Something went wrong. ${kept} Try again in a moment.`;
+}
+
+/**
  * `accounts`: whether Google sign-in is set up on the server (decided when the page is built).
  * `kitsPerHour`: the hourly kit allowance, quoted in the FAQ.
  */
@@ -277,7 +294,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
           // Hourly allowance used up: waiting won't help soon, so offer the own-key route.
           setFallback({ message: err.message, reason: "visitor_limit" });
         } else {
-          setError(e instanceof Error ? e.message : "Something went wrong.");
+          setError(friendlyError(e, mode));
         }
       }
     } finally {

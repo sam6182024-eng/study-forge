@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Award,
   CalendarCheck,
@@ -46,7 +46,7 @@ export function FlashcardsTab({ saved }: { saved: SavedKit }) {
   const options: { value: Mode; label: string }[] = [
     { value: "due", label: `Due (${due.length})` },
     { value: "all", label: `All (${cards.length})` },
-    { value: "review", label: `Needs Review (${saved.review.length})` },
+    { value: "review", label: `Flagged (${saved.review.length})` },
   ];
 
   return (
@@ -112,7 +112,7 @@ function MasteryMeter({ saved, dueCount }: { saved: SavedKit; dueCount: number }
           Mastered
         </p>
         <p className="text-xs tabular-nums text-muted">
-          {dueCount} due · {flagged} in review pile
+          {dueCount} due · {flagged} flagged
         </p>
       </div>
       <div
@@ -209,7 +209,7 @@ function DueSession({
     const next = nextDueDay(cards, saved.srs, today, saved.exam?.date);
     return (
       <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-center">
-        <CalendarCheck className="mx-auto size-8 text-good" />
+        <CalendarCheck className="pop-in mx-auto size-8 text-good" />
         <p className="mt-3 text-lg font-medium">
           {reviewed > 0 ? "Session done" : "All caught up"}
         </p>
@@ -264,7 +264,7 @@ function DueSession({
         {!flipped ? (
           <button
             onClick={() => setFlipped(true)}
-            className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
+            className="min-h-11 rounded-lg bg-accent px-5 text-sm font-medium text-accent-ink transition hover:opacity-90"
           >
             Show answer
           </button>
@@ -274,7 +274,7 @@ function DueSession({
               <button
                 key={rating}
                 onClick={() => rate(rating)}
-                className={`flex flex-col items-center rounded-lg border px-2 py-1.5 text-sm font-medium transition sm:px-4 ${style}`}
+                className={`flex min-h-12 flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-sm font-medium transition sm:px-4 ${style}`}
               >
                 {label}
                 <span className="text-xs font-normal tabular-nums opacity-80">
@@ -298,7 +298,7 @@ function DueSession({
         className="mt-4 flex justify-center"
       />
 
-      <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
+      <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted pointer-coarse:hidden">
         <Keyboard className="size-3.5" />
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">1</kbd>
@@ -328,6 +328,7 @@ export function BrowseDeck({
 }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   // Clamp during render so un-flagging the last card in the filter never leaves us out of range.
   const safeIndex = Math.min(index, Math.max(deck.length - 1, 0));
@@ -391,12 +392,28 @@ export function BrowseDeck({
         />
       </div>
 
-      <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+      {/* Swipe left or right for the next or previous card. */}
+      <div
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          touchStart.current = { x: t.clientX, y: t.clientY };
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStart.current;
+          touchStart.current = null;
+          if (!start) return;
+          const t = e.changedTouches[0];
+          const dx = t.clientX - start.x;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(t.clientY - start.y)) go(dx < 0 ? 1 : -1);
+        }}
+      >
+        <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+      </div>
 
       <div className="mt-5 flex items-center justify-between gap-2">
         <button
           onClick={() => go(-1)}
-          className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+          className="flex min-h-11 items-center gap-1 rounded-lg border border-line bg-surface px-3 text-sm transition hover:bg-surface-2"
         >
           <ChevronLeft className="size-4" /> Previous
         </button>
@@ -404,7 +421,7 @@ export function BrowseDeck({
           <button
             onClick={() => setFlipped((f) => !f)}
             aria-label="Flip card"
-            className="rounded-lg border border-line bg-surface p-2 text-muted transition hover:bg-surface-2 hover:text-ink"
+            className="grid size-11 place-items-center rounded-lg border border-line bg-surface text-muted transition hover:bg-surface-2 hover:text-ink"
           >
             <RotateCcw className="size-4" />
           </button>
@@ -412,7 +429,7 @@ export function BrowseDeck({
         </div>
         <button
           onClick={() => go(1)}
-          className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm transition hover:bg-surface-2"
+          className="flex min-h-11 items-center gap-1 rounded-lg border border-line bg-surface px-3 text-sm transition hover:bg-surface-2"
         >
           Next <ChevronRight className="size-4" />
         </button>
@@ -427,12 +444,13 @@ export function BrowseDeck({
         className="mt-4 flex justify-center"
       />
 
-      <p className="mt-4 flex items-center justify-center gap-2 text-xs text-muted">
+      <p className="mt-4 flex items-center justify-center gap-2 text-xs text-muted pointer-coarse:hidden">
         <Keyboard className="size-3.5" />
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">←</kbd>
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">→</kbd> navigate
       </p>
+      <p className="mt-4 text-center text-xs text-muted pointer-fine:hidden">Swipe for the next card</p>
     </>
   );
 }
@@ -467,7 +485,10 @@ export function FlipCard({
           <p className="m-auto max-h-full overflow-y-auto text-center text-xl leading-relaxed font-medium">
             <FormattedText text={card.front} />
           </p>
-          <span className="text-center text-xs text-muted">Click or press Space to flip</span>
+          <span className="text-center text-xs text-muted">
+            <span className="pointer-coarse:hidden">Click or press Space to flip</span>
+            <span className="pointer-fine:hidden">Tap to see the answer</span>
+          </span>
         </div>
         <div
           aria-hidden={!flipped}
@@ -477,7 +498,10 @@ export function FlipCard({
           <p className="m-auto max-h-full overflow-y-auto text-center text-lg leading-relaxed">
             <FormattedText text={card.back} />
           </p>
-          <span className="text-center text-xs text-ink/75">Click or press Space to flip back</span>
+          <span className="text-center text-xs text-ink/75">
+            <span className="pointer-coarse:hidden">Click or press Space to flip back</span>
+            <span className="pointer-fine:hidden">Tap to flip back</span>
+          </span>
         </div>
       </div>
     </button>
@@ -489,14 +513,14 @@ function FlagButton({ kitId, cardId, flagged }: { kitId: string; cardId: string;
     <button
       onClick={() => toggleReview(kitId, cardId)}
       aria-pressed={flagged}
-      className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition ${
+      className={`flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm transition ${
         flagged
           ? "border-warn/40 bg-warn-soft text-warn"
           : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
       }`}
     >
       <Flag className={`size-4 ${flagged ? "fill-current" : ""}`} />
-      <span className="sr-only sm:not-sr-only">{flagged ? "Needs review" : "Mark for review"}</span>
+      <span className="sr-only sm:not-sr-only">{flagged ? "Flagged" : "Flag for review"}</span>
     </button>
   );
 }

@@ -16,17 +16,16 @@ import { Paragraphs } from "./Paragraphs";
 import { FormattedText } from "./FormattedText";
 import { LOCALE } from "@/lib/locale";
 
-const STATUS: Record<MasteryStatus, { label: string; className: string }> = {
-  unattempted: { label: "Unattempted", className: "bg-surface-2 text-muted border-line" },
-  review: {
-    label: `Needs Review (< ${MASTERY_THRESHOLD}%)`,
-    className: "bg-warn-soft text-warn border-warn/30",
-  },
-  mastered: {
-    label: `Mastered (${MASTERY_THRESHOLD}%+)`,
-    className: "bg-good-soft text-good border-good/30",
-  },
+const STATUS: Record<MasteryStatus, { label: string; className: string; bar: string }> = {
+  unattempted: { label: "Not started", className: "bg-surface-2 text-muted border-line", bar: "bg-surface-2" },
+  review: { label: "Needs review", className: "bg-warn-soft text-warn border-warn/30", bar: "bg-warn" },
+  mastered: { label: "Mastered", className: "bg-good-soft text-good border-good/30", bar: "bg-good" },
 };
+
+/** "Mastered · 100%", or "Not started". */
+function statusText(status: MasteryStatus, percent: number | null | undefined) {
+  return percent == null ? STATUS[status].label : `${STATUS[status].label} · ${percent}%`;
+}
 
 function itemsFor(points: LearningPoint[]): MiniQuizItem[] {
   return points.flatMap((lp) =>
@@ -148,7 +147,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
           const percent = pointPercent(score);
 
           return (
-            <li key={lp.id} className="overflow-hidden rounded-xl border border-line bg-surface">
+            <li key={lp.id} className="relative overflow-hidden rounded-xl border border-line bg-surface">
               <button
                 onClick={() => toggle(lp.id)}
                 aria-expanded={open}
@@ -159,9 +158,9 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                 </span>
                 <span className="min-w-0 flex-1 font-medium"><FormattedText text={lp.title} /></span>
                 <span
-                  className={`hidden shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium sm:inline ${STATUS[status].className}`}
+                  className={`hidden shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums sm:inline ${STATUS[status].className}`}
                 >
-                  {STATUS[status].label}
+                  {statusText(status, percent)}
                 </span>
                 <ChevronDown
                   className={`size-4 shrink-0 text-muted transition ${open ? "rotate-180" : ""}`}
@@ -170,11 +169,24 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
               {/* Badge on its own line on small screens */}
               <div className="px-4 pb-3 sm:hidden">
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS[status].className}`}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${STATUS[status].className}`}
                 >
-                  {STATUS[status].label}
+                  {statusText(status, percent)}
                 </span>
               </div>
+              {/* The latest mini-quiz score, as a strip along the card's bottom edge. */}
+              {percent != null && (
+                <div
+                  role="progressbar"
+                  aria-label={`Point ${lp.number} latest score`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                  className="absolute inset-x-0 bottom-0 h-1 bg-surface-2"
+                >
+                  <div className={`h-full transition-all duration-500 ${STATUS[status].bar}`} style={{ width: `${percent}%` }} />
+                </div>
+              )}
 
               {open && (
                 <div className="border-t border-line px-4 py-4">

@@ -2,7 +2,8 @@
 
 import { CalendarCheck, Flame, Layers, ListChecks } from "lucide-react";
 import { useStudyDays, type SavedKit } from "@/lib/store";
-import { daysBetween, describeDays, nextDueDay, useToday } from "@/lib/srs";
+import { daysBetween, describeDays, isMastered, nextDueDay, useToday } from "@/lib/srs";
+import { SAMPLE_SOURCE } from "@/lib/sample-kit";
 import { cardCounts, examScores, studyStreak, weakTopics } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
 import { TrendNote } from "./ExamProgress";
@@ -49,7 +50,9 @@ export function TodayPanel({
 
   const kits = history.map((saved) => {
     const { due, fresh } = cardCounts(saved, today);
-    return { saved, due, fresh, scores: examScores(saved), weak: weakTopics(saved, 2) };
+    const cards = saved.kit.flashcards;
+    const learned = cards.filter((c) => isMastered(c.id, saved.srs, saved.review)).length;
+    return { saved, due, fresh, learned, scores: examScores(saved), weak: weakTopics(saved, 2) };
   });
   // Kits planned for an upcoming test show under it instead.
   const todo = kits
@@ -88,12 +91,15 @@ export function TodayPanel({
 
       {todo.length > 0 && (
         <ul className="mt-5 divide-y divide-line rounded-xl border border-line">
-          {todo.slice(0, SHOWN).map(({ saved, due, fresh, scores, weak }) => (
+          {todo.slice(0, SHOWN).map(({ saved, due, fresh, learned, scores, weak }) => (
             <li key={saved.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
               <div className="min-w-0 flex-1 basis-64">
-                <p className="truncate font-medium">
+                <button
+                  onClick={() => onOpen(saved.id, "summary")}
+                  className="block max-w-full truncate text-left font-medium underline-offset-4 hover:text-accent hover:underline"
+                >
                   <FormattedText text={saved.kit.title} />
-                </p>
+                </button>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   {due + fresh > 0 && (
                     <span className="tabular-nums">
@@ -105,6 +111,26 @@ export function TodayPanel({
                   )}
                   <TrendNote scores={scores} />
                 </p>
+                {saved.kit.flashcards.length > 0 && (
+                  <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+                    <div
+                      role="progressbar"
+                      aria-label="Flashcards mastered"
+                      aria-valuemin={0}
+                      aria-valuemax={saved.kit.flashcards.length}
+                      aria-valuenow={learned}
+                      className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-2"
+                    >
+                      <div
+                        className="h-full rounded-full bg-good transition-all duration-500"
+                        style={{ width: `${(learned / saved.kit.flashcards.length) * 100}%` }}
+                      />
+                    </div>
+                    <span className="tabular-nums">
+                      {learned}/{saved.kit.flashcards.length} cards mastered
+                    </span>
+                  </div>
+                )}
                 {weak.length > 0 && (
                   <p className="mt-1.5 truncate text-xs">
                     <span className="text-muted">Weak: </span>
@@ -146,10 +172,15 @@ export function TodayPanel({
       <ReminderToggle history={history} />
 
       <p className="mt-5 text-xs text-muted">
-        New notes? Add them <span className="lg:hidden">below</span><span className="max-lg:hidden">on the left</span>.{" "}
-        <button onClick={onTrySample} className="-my-2 py-2 text-accent underline underline-offset-2 hover:opacity-80">
-          Or explore the sample kit
-        </button>
+        New notes? Add them <span className="lg:hidden">below</span><span className="max-lg:hidden">on the left</span>.
+        {!history.some((k) => k.sourceNames.includes(SAMPLE_SOURCE)) && (
+          <>
+            {" "}
+            <button onClick={onTrySample} className="-my-2 py-2 text-accent underline underline-offset-2 hover:opacity-80">
+              Or explore the sample kit
+            </button>
+          </>
+        )}
       </p>
     </section>
   );

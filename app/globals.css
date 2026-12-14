@@ -120,6 +120,32 @@ html[data-kits] .first-visit-only {
   animation: call-out 1.4s ease-out;
 }
 
+/* Results and completions: the score ring fills, the number and badges pop in. */
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+.ring-fill {
+  animation: ring-fill 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pop-in {
+  animation: pop-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
@@ -156,7 +182,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   /* "html" outranks the plain rules, wherever they sit in this file. */
   html .call-out,
-  html .fade-in {
+  html .fade-in,
+  html .ring-fill,
+  html .pop-in {
     animation: none;
   }
   .skeleton {

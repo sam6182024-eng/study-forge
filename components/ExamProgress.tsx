@@ -160,7 +160,7 @@ export function TopicBreakdown({
                 </span>
               </div>
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(r.pct, 2)}%` }} />
+                <div className="h-full rounded-full bg-accent" style={{ width: `${r.pct}%` }} />
               </div>
             </li>
           );

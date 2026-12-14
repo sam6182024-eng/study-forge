@@ -214,7 +214,7 @@ function ProductPreview({ onSample }: { onSample: () => void }) {
             )}
             {tab === "flashcards" && <FlashcardPreview />}
             {tab === "exam" && (
-              <QuizTab kitId={null} kitTitle={SAMPLE_KIT.title} questions={SAMPLE_KIT.quiz} startWith={3} reportable={false} />
+              <QuizTab kitId={null} kitTitle={SAMPLE_KIT.title} questions={SAMPLE_KIT.quiz} startWith={3} reportable={false} shortcuts={false} />
             )}
             {tab === "plan" && <PlanPreview />}
           </div>

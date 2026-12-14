@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { CircleCheck, CircleX, Flag, ListChecks, RotateCcw, Trophy } from "lucide-react";
+import { useRef, useState } from "react";
+import { CircleCheck, CircleX, Flag, ListChecks, MessageCircleQuestion, PartyPopper, RotateCcw, Trophy } from "lucide-react";
 import type { Flashcard, QuizQuestion } from "@/lib/schema";
 import {
   quizPercent,
@@ -30,10 +30,19 @@ function queueFor(saved: SavedKit): Item[] {
   ];
 }
 
-export function ReviewTab({ saved }: { saved: SavedKit }) {
+export function ReviewTab({
+  saved,
+  onExplain,
+}: {
+  saved: SavedKit;
+  /** "Explain more" on a question answered wrong again (opens Ask). */
+  onExplain?: (question: QuizQuestion, picked: number | undefined) => void;
+}) {
   const items = queueFor(saved);
   const percent = quizPercent(saved.quizResult);
   const [index, setIndex] = useState(0);
+  // Items cleared in this visit, so emptying the queue gets a "well done" instead of "nothing here".
+  const [cleared, setCleared] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [picked, setPicked] = useState<number | undefined>();
 
@@ -80,7 +89,15 @@ export function ReviewTab({ saved }: { saved: SavedKit }) {
         </div>
       </div>
 
-      {items.length === 0 ? (
+      {items.length === 0 && cleared > 0 ? (
+        <div className="mt-6 rounded-2xl border border-good/30 bg-good-soft/50 p-6 text-center">
+          <PartyPopper className="pop-in mx-auto size-8 text-good" />
+          <p className="mt-3 text-lg font-medium">Queue cleared</p>
+          <p className="mt-1 text-sm text-muted">
+            You cleared {cleared} item{cleared === 1 ? "" : "s"}. Everything you flagged or missed is now sorted.
+          </p>
+        </div>
+      ) : items.length === 0 ? (
         <div className="mt-6 grid h-64 place-items-center rounded-2xl border border-dashed border-line px-6 text-center text-sm text-muted">
           <div>
             <Flag className="mx-auto mb-2 size-6" />
@@ -111,7 +128,10 @@ export function ReviewTab({ saved }: { saved: SavedKit }) {
           revealed={revealed}
           onReveal={() => setRevealed(true)}
           onKeep={() => setIndex((i) => i + 1)}
-          onKnow={() => toggleReview(saved.id, item.card.id)}
+          onKnow={() => {
+            toggleReview(saved.id, item.card.id);
+            setCleared((n) => n + 1);
+          }}
         />
       ) : item ? (
         <QuestionStep
@@ -120,10 +140,13 @@ export function ReviewTab({ saved }: { saved: SavedKit }) {
           total={items.length}
           picked={picked}
           onPick={setPicked}
+          onExplain={onExplain}
           onNext={() => {
             const correct = picked === item.question.correctIndex;
-            if (correct) resolveMissed(saved.id, [item.question.id], []);
-            else setIndex((i) => i + 1);
+            if (correct) {
+              resolveMissed(saved.id, [item.question.id], []);
+              setCleared((n) => n + 1);
+            } else setIndex((i) => i + 1);
           }}
         />
       ) : null}
@@ -211,6 +234,7 @@ function QuestionStep({
   picked,
   onPick,
   onNext,
+  onExplain,
 }: {
   question: QuizQuestion;
   index: number;
@@ -218,9 +242,11 @@ function QuestionStep({
   picked: number | undefined;
   onPick: (index: number) => void;
   onNext: () => void;
+  onExplain?: (question: QuizQuestion, picked: number | undefined) => void;
 }) {
   const answered = picked !== undefined;
   const correct = picked === question.correctIndex;
+  const footerRef = useRef<HTMLDivElement>(null);
 
   return (
     <div>
@@ -240,7 +266,11 @@ function QuestionStep({
             <button
               key={i}
               disabled={answered}
-              onClick={() => onPick(i)}
+              onClick={() => {
+                onPick(i);
+                // Keep the explanation and the Next button on screen (phones especially).
+                requestAnimationFrame(() => footerRef.current?.scrollIntoView({ block: "nearest" }));
+              }}
               className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-[15px] transition disabled:cursor-default ${style}`}
             >
               <span
@@ -269,13 +299,30 @@ function QuestionStep({
           }`}
         >
           <p className={`font-semibold ${correct ? "text-good" : "text-bad"}`}>
-            {correct ? "Cleared from the queue." : "Still in the queue."}
+            {correct
+              ? "Right this time. Cleared from the queue."
+              : `Not yet. The answer is ${LETTERS[question.correctIndex]}, and this stays in the queue.`}
           </p>
-          <p className="mt-1"><FormattedText text={question.explanation} /></p>
+          {!correct && (
+            <p className="mt-2 font-medium">
+              Why {LETTERS[question.correctIndex]} (<FormattedText text={question.options[question.correctIndex]} />) is right:
+            </p>
+          )}
+          <p className={correct ? "mt-1" : "mt-0.5"}>
+            <FormattedText text={question.explanation} />
+          </p>
+          {!correct && onExplain && (
+            <button
+              onClick={() => onExplain(question, picked)}
+              className="mt-3 flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs transition hover:bg-surface-2"
+            >
+              <MessageCircleQuestion className="size-3.5" /> Still confused? Explain more
+            </button>
+          )}
         </div>
       )}
       {answered && (
-        <div className="mt-4 flex justify-end">
+        <div ref={footerRef} className="mt-4 flex scroll-mb-6 justify-end">
           <button
             onClick={onNext}
             className="rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"

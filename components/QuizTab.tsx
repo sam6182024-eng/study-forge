@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
+  Keyboard,
   CircleCheck,
   CircleX,
   ListChecks,
@@ -10,7 +11,6 @@ import {
   Play,
   Repeat,
   RotateCcw,
-  Trophy,
 } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
 import { recordQuizResult, removeQuestion, resolveMissed, type ExamAttempt } from "@/lib/store";
@@ -146,6 +146,7 @@ export function QuizTab({
   titleFor,
   startWith,
   reportable = true,
+  shortcuts = true,
 }: {
   kitId: string | null;
   kitTitle: string;
@@ -168,6 +169,8 @@ export function QuizTab({
   startWith?: number;
   /** Show "Report a problem" under each question. */
   reportable?: boolean;
+  /** Keys 1–6 / A–F answer and Enter moves on (off on the home page, where the exam is a preview). */
+  shortcuts?: boolean;
 }) {
   const saver = record ?? (kitId ? kitRecord(kitId) : null);
   // Null until the student picks how many questions to take.
@@ -176,6 +179,10 @@ export function QuizTab({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [finished, setFinished] = useState(false);
   const [round, setRound] = useState(1);
+  // Results: the missed questions first, since those are the ones worth reading.
+  const [onlyMissed, setOnlyMissed] = useState(true);
+  const topRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
 
   const q = pool?.[current];
   const selected = q ? answers[q.id] : undefined;
@@ -186,7 +193,51 @@ export function QuizTab({
     setCurrent(0);
     setAnswers({});
     setFinished(false);
+    setOnlyMissed(true);
   }
+
+  function answer(i: number) {
+    if (!q || answered) return;
+    setAnswers((prev) => ({ ...prev, [q.id]: i }));
+    // Keep the explanation and the Next button on screen (phones especially).
+    requestAnimationFrame(() => footerRef.current?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function advance() {
+    if (!pool || !answered) return;
+    if (current + 1 < pool.length) {
+      setCurrent(current + 1);
+      // Back to the top of the question if it has scrolled away.
+      requestAnimationFrame(() => {
+        const top = topRef.current;
+        if (top && top.getBoundingClientRect().top < 140) top.scrollIntoView({ block: "start" });
+      });
+    } else finishExam();
+  }
+
+  useEffect(() => {
+    if (!shortcuts || !q || finished) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (!answered) {
+        const key = e.key.toLowerCase();
+        const i = /^[1-6]$/.test(key) ? Number(key) - 1 : "abcdef".indexOf(key);
+        if (key.length === 1 && i >= 0 && i < q.options.length) {
+          e.preventDefault();
+          answer(i);
+        }
+      } else if (e.key === "Enter" || e.key === "ArrowRight") {
+        // Enter on a focused button already presses that button.
+        if (e.key === "Enter" && target.closest("button, a, summary")) return;
+        e.preventDefault();
+        advance();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   if (!pool) {
     return (
@@ -222,6 +273,11 @@ export function QuizTab({
     }
     setPool(final);
     setFinished(true);
+    // The score, not the middle of the answers list.
+    requestAnimationFrame(() => {
+      const top = topRef.current;
+      if (top && top.getBoundingClientRect().top < 140) top.scrollIntoView({ block: "start" });
+    });
   }
 
   /** A reported question leaves this exam too: it doesn't count towards the score. */
@@ -238,21 +294,27 @@ export function QuizTab({
     const missed = pool.filter((x) => answers[x.id] !== x.correctIndex);
     const pct = Math.round((correct.length / pool.length) * 100);
     const tone = pct >= 80 ? "text-good" : pct >= 50 ? "text-warn" : "text-bad";
+    const verdict =
+      pct === 100
+        ? "Perfect score. You know this material."
+        : pct >= 80
+          ? "Strong result. A quick look at the misses below and you're there."
+          : pct >= 50
+            ? "Good progress. Go through the misses below, then retake them."
+            : "A start. Read the explanations below, then retake the missed questions.";
+    const shown = onlyMissed && missed.length > 0 ? missed : pool;
 
     return (
-      <div className="mx-auto max-w-2xl">
+      <div ref={topRef} className="mx-auto max-w-2xl scroll-mt-36">
         <div className="rounded-2xl border border-line bg-bg/50 p-6 text-center">
-          <Trophy className={`mx-auto size-8 ${tone}`} />
-          <p className="mt-3 text-sm text-muted">
+          <p className="text-sm text-muted">
             {round > 1 ? `Retake round ${round - 1} complete` : "Exam complete"}
           </p>
-          <p className={`mt-1 text-5xl font-semibold tabular-nums ${tone}`}>{pct}%</p>
-          <p className="mt-2 text-sm text-muted">
+          <ScoreRing percent={pct} className={tone} />
+          <p className="mt-3 text-sm tabular-nums text-muted">
             {correct.length} correct · {missed.length} missed · {pool.length} total
           </p>
-          <div className="mx-auto mt-4 flex h-2 max-w-xs overflow-hidden rounded-full bg-bad-soft">
-            <div className="h-full bg-good" style={{ width: `${pct}%` }} />
-          </div>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-pretty">{verdict}</p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {missed.length > 0 && (
               <button
@@ -283,11 +345,31 @@ export function QuizTab({
         )}
         <TopicBreakdown topics={topicScores(pool, answers)} />
 
-        <h2 className="mt-8 text-xs font-semibold uppercase tracking-wider text-muted">
-          Breakdown
-        </h2>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Answers explained</h2>
+          {missed.length > 0 && missed.length < pool.length && (
+            <div role="group" aria-label="Show" className="flex rounded-lg border border-line bg-bg/60 p-0.5 text-xs">
+              {[
+                { value: true, label: `Missed (${missed.length})` },
+                { value: false, label: `All (${pool.length})` },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  aria-pressed={onlyMissed === opt.value}
+                  onClick={() => setOnlyMissed(opt.value)}
+                  className={`min-h-8 rounded-md px-3 transition ${
+                    onlyMissed === opt.value ? "bg-surface font-medium text-ink shadow-sm" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <ol className="mt-3 space-y-3">
-          {pool.map((item, i) => {
+          {shown.map((item) => {
+            const i = pool.indexOf(item);
             const ok = answers[item.id] === item.correctIndex;
             return (
               <li
@@ -344,7 +426,7 @@ export function QuizTab({
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="flex items-center justify-between text-sm text-muted">
+      <div ref={topRef} className="flex scroll-mt-36 items-center justify-between text-sm text-muted">
         <span>
           {round > 1 && <span className="mr-2 rounded bg-warn-soft px-1.5 py-0.5 text-xs text-warn">Retake</span>}
           Question {current + 1} of {pool.length}
@@ -382,7 +464,7 @@ export function QuizTab({
             <button
               key={i}
               disabled={answered}
-              onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: i }))}
+              onClick={() => answer(i)}
               className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-[15px] transition disabled:cursor-default ${style}`}
             >
               <span
@@ -440,7 +522,7 @@ export function QuizTab({
         </div>
       )}
 
-      <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
+      <div ref={footerRef} className="mt-6 flex scroll-mb-6 flex-wrap items-start justify-between gap-3">
         {reportable ? (
           <ReportProblem
             key={q.id}
@@ -461,13 +543,47 @@ export function QuizTab({
         )}
         <button
           disabled={!answered}
-          onClick={() => (current + 1 < pool.length ? setCurrent(current + 1) : finishExam())}
+          onClick={advance}
           className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-40"
         >
           {current + 1 < pool.length ? "Next question" : "See results"}
           <ChevronRight className="size-4" />
         </button>
       </div>
+      {shortcuts && (
+        <p className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-muted pointer-coarse:hidden">
+          <Keyboard className="size-3.5" aria-hidden />
+          <kbd className="rounded border border-line bg-surface px-1.5 font-mono">1</kbd>–
+          <kbd className="rounded border border-line bg-surface px-1.5 font-mono">{q.options.length}</kbd> answer
+          <kbd className="ml-1 rounded border border-line bg-surface px-1.5 font-mono">Enter</kbd> next question
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The score as a ring that fills on arrival (a plain number for reduced motion; see globals.css). */
+function ScoreRing({ percent, className }: { percent: number; className: string }) {
+  return (
+    <div className={`relative mx-auto mt-3 size-32 ${className}`}>
+      <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden>
+        <circle cx="60" cy="60" r="52" fill="none" strokeWidth="10" className="stroke-surface-2" />
+        <circle
+          cx="60"
+          cy="60"
+          r="52"
+          fill="none"
+          strokeWidth="10"
+          strokeLinecap="round"
+          pathLength={100}
+          strokeDasharray="100"
+          strokeDashoffset={100 - percent}
+          className="ring-fill stroke-current"
+        />
+      </svg>
+      <p className="pop-in absolute inset-0 grid place-items-center text-4xl font-semibold tabular-nums">
+        {percent}%
+      </p>
     </div>
   );
 }

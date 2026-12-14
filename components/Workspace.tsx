@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -34,7 +34,7 @@ import { LOCALE } from "@/lib/locale";
 const TABS = [
   { id: "summary", label: "Summary", short: "Summary", icon: BookOpen },
   { id: "flashcards", label: "Flashcards", short: "Cards", icon: Layers },
-  { id: "quiz", label: "Quiz", short: "Quiz", icon: ListChecks },
+  { id: "quiz", label: "Practice exam", short: "Exam", icon: ListChecks },
   { id: "ask", label: "Ask", short: "Ask", icon: MessageCircleQuestion },
   { id: "mastery", label: "Mastery", short: "Mastery", icon: Target },
   { id: "review", label: "Review", short: "Review", icon: RotateCcw },
@@ -54,12 +54,31 @@ export function Workspace({
 }) {
   const [tab, setTab] = useState<TabId>(initialTab);
   const [planning, setPlanning] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Switches tab and brings its start into view, just under the pinned header and tab bar.
+   * Phones always scroll there (the kit's header would otherwise push the cards and questions
+   * below the fold); wider screens only when the start has scrolled out of sight.
+   */
+  function chooseTab(id: TabId) {
+    setTab(id);
+    requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      const tabs = tabsRef.current;
+      if (!panel || !tabs) return;
+      const target = 64 + tabs.offsetHeight; // header (h-16) + tab bar
+      const offset = panel.getBoundingClientRect().top - target;
+      if (window.innerWidth < 640 ? Math.abs(offset) > 2 : offset < -2) window.scrollBy({ top: offset });
+    });
+  }
   const history = useHistory();
   const asker = useAsk(saved);
 
   /** Opens the Ask tab and asks straight away. */
   function explain(question: string, options: AskOptions) {
-    setTab("ask");
+    chooseTab("ask");
     void asker.ask(question, options);
   }
   const explainSection = (section: SummarySection) =>
@@ -95,7 +114,7 @@ export function Workspace({
 
   return (
     <section className="rounded-2xl border border-line bg-surface print:rounded-none print:border-0 print:bg-transparent">
-      <div className="border-b border-line px-5 pt-5 sm:px-7 print:border-0 print:p-0">
+      <div className="px-5 pt-5 sm:px-7 print:p-0">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1 basis-64">
             <p className="truncate text-xs text-muted">
@@ -161,9 +180,13 @@ export function Workspace({
             </div>
           )
         )}
+      </div>
+      {/* Pinned under the site header while the kit scrolls, so every tool is one tap away. */}
+      <div ref={tabsRef} className="sticky top-16 z-20 mt-2 border-b border-line bg-surface px-5 sm:mt-3 sm:px-7 print:hidden">
         <div
           role="tablist"
-          className="-mx-2 mt-4 -mb-px grid grid-cols-6 sm:mx-[-0.25rem] sm:mt-5 sm:flex sm:gap-1 sm:overflow-x-auto sm:px-1 sm:pb-px print:hidden"
+          aria-label="Study tools"
+          className="-mx-2 -mb-px grid grid-cols-6 [scrollbar-width:thin] sm:mx-[-0.25rem] sm:flex sm:gap-0.5 sm:overflow-x-auto sm:px-1 sm:pb-px"
         >
           {TABS.map(({ id, label, short, icon: Icon }) => {
             const count =
@@ -191,8 +214,20 @@ export function Workspace({
                 role="tab"
                 aria-selected={tab === id}
                 aria-controls={tab === id ? "kit-panel" : undefined}
-                onClick={() => setTab(id)}
-                className={`-mb-px flex min-w-0 shrink-0 flex-col items-center gap-1 border-b-2 px-0.5 pt-1 pb-2 text-[11px] whitespace-nowrap transition sm:flex-row sm:gap-2 sm:px-3 sm:pt-0 sm:pb-3 sm:text-sm ${
+                tabIndex={tab === id ? 0 : -1}
+                onClick={() => chooseTab(id)}
+                onKeyDown={(e) => {
+                  // Arrow keys move between tabs, as in any tab list.
+                  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  e.preventDefault();
+                  e.stopPropagation(); // the flashcards' own arrow keys
+                  const i = TABS.findIndex((t) => t.id === tab);
+                  const next = TABS[(i + step + TABS.length) % TABS.length].id;
+                  chooseTab(next);
+                  document.getElementById(`kit-tab-${next}`)?.focus();
+                }}
+                className={`-mb-px flex min-w-0 shrink-0 flex-col items-center gap-1 border-b-2 px-0.5 pt-2 pb-2 text-[11px] whitespace-nowrap transition sm:flex-row sm:gap-1.5 sm:px-2.5 sm:pt-3 sm:pb-3 sm:text-sm ${
                   tab === id
                     ? "border-accent font-medium text-ink"
                     : "border-transparent text-muted hover:text-ink"
@@ -216,7 +251,13 @@ export function Workspace({
           })}
         </div>
       </div>
-      <div role="tabpanel" id="kit-panel" aria-labelledby={`kit-tab-${tab}`} className="p-5 sm:p-7 print:p-0 print:pt-2">
+      <div
+        ref={panelRef}
+        role="tabpanel"
+        id="kit-panel"
+        aria-labelledby={`kit-tab-${tab}`}
+        className="p-5 sm:p-7 print:p-0 print:pt-2"
+      >
         {tab === "summary" && <SummaryTab summary={kit.summary} onExplain={explainSection} />}
         {tab === "flashcards" && (
           <FlashcardsTab saved={saved} />
@@ -231,7 +272,7 @@ export function Workspace({
           />}
         {tab === "ask" && <AskPanel saved={saved} asker={asker} />}
         {tab === "mastery" && <MasteryTab saved={saved} />}
-        {tab === "review" && <ReviewTab saved={saved} />}
+        {tab === "review" && <ReviewTab saved={saved} onExplain={explainQuestion} />}
       </div>
     </section>
   );
