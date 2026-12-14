@@ -104,7 +104,7 @@ export function SummaryTab({
                 }`}
               >
                 {hideTerms ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                {hideTerms ? "Show Key Terms" : "Hide Key Terms"}
+                {hideTerms ? "Show key terms" : "Hide key terms"}
               </button>
             )}
             <button

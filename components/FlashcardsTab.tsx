@@ -22,6 +22,7 @@ import {
   intervalFor,
   isMastered,
   MASTERED_BOX,
+  MAX_BOX,
   nextDueDay,
   shortDays,
   useToday,
@@ -92,7 +93,7 @@ export function FlashcardsTab({ saved }: { saved: SavedKit }) {
   );
 }
 
-/** Live "14 / 20 Mastered" counter; updates as cards are rated or flagged. */
+/** Live "14 / 20 mastered" counter; updates as cards are rated or flagged. */
 function MasteryMeter({ saved, dueCount }: { saved: SavedKit; dueCount: number }) {
   const cards = saved.kit.flashcards;
   const mastered = cards.filter((c) => isMastered(c.id, saved.srs, saved.review)).length;
@@ -101,7 +102,7 @@ function MasteryMeter({ saved, dueCount }: { saved: SavedKit; dueCount: number }
   return (
     <div
       className="rounded-xl border border-line bg-bg/50 px-4 py-3"
-      title={`A card is mastered once it reaches box ${MASTERED_BOX} (two Good ratings or one Easy) and isn't flagged for review.`}
+      title={`A card is mastered at level ${MASTERED_BOX} of ${MAX_BOX} and not flagged for review. Good moves a card up one level, Easy two, and Again sends it back to level 1.`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="flex items-center gap-2 text-sm font-medium" aria-live="polite">
@@ -109,7 +110,7 @@ function MasteryMeter({ saved, dueCount }: { saved: SavedKit; dueCount: number }
           <span className="tabular-nums">
             {mastered} / {cards.length}
           </span>{" "}
-          Mastered
+          mastered
         </p>
         <p className="text-xs tabular-nums text-muted">
           {dueCount} due · {flagged} flagged
@@ -247,7 +248,8 @@ function DueSession({
   return (
     <>
       <div className="mt-4 flex items-center justify-between text-sm text-muted">
-        <span>{box === 0 ? "New card" : `Box ${box} of 5`}</span>
+        {/* Where the card stands, in words: the spaced-repetition box number alone means little. */}
+        <span>{box === 0 ? "New card" : box < MASTERED_BOX ? "Learning" : `Mastered · level ${box} of ${MAX_BOX}`}</span>
         <span className="tabular-nums">{queue.length} left</span>
       </div>
       <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-2">

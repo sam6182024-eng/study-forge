@@ -89,7 +89,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
             </p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">
               {masteredCount} / {points.length}{" "}
-              <span className="text-base font-normal text-muted">Points Mastered</span>
+              <span className="text-base font-normal text-muted">points mastered</span>
             </p>
           </div>
           {unmastered.length > 0 ? (
@@ -98,7 +98,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
               disabled={drill !== null}
               className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-40"
             >
-              <Crosshair className="size-4" /> Practice Unmastered Points ({unmastered.length})
+              <Crosshair className="size-4" /> Practice unmastered points ({unmastered.length})
             </button>
           ) : (
             <span className="rounded-lg bg-good-soft px-3 py-2 text-sm font-medium text-good">

@@ -117,7 +117,7 @@ export function Workspace({
       <div className="px-5 pt-5 sm:px-7 print:p-0">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1 basis-64">
-            <p className="truncate text-xs text-muted">
+            <p className="line-clamp-2 text-xs leading-5 text-muted [overflow-wrap:anywhere]">
               From {saved.sourceNames.join(", ")} ·{" "}
               {new Date(saved.createdAt).toLocaleString(LOCALE, {
                 day: "numeric",
@@ -188,12 +188,14 @@ export function Workspace({
           )
         )}
       </div>
-      {/* Pinned under the site header while the kit scrolls, so every tool is one tap away. */}
-      <div ref={tabsRef} className="sticky top-16 z-20 mt-2 border-b border-line bg-surface px-5 sm:mt-3 sm:px-7 print:hidden">
+      {/* Pinned under the site header while the kit scrolls, so every tool is one tap away. The tabs
+          follow the bar's own width, not the screen's: beside the upload card on a laptop the bar is as
+          narrow as on a tablet, and all six only fit in the compact layout (icon over a short name). */}
+      <div ref={tabsRef} className="@container sticky top-16 z-20 mt-2 border-b border-line bg-surface px-5 sm:mt-3 sm:px-7 print:hidden">
         <div
           role="tablist"
           aria-label="Study tools"
-          className="-mx-2 -mb-px grid grid-cols-6 [scrollbar-width:thin] sm:mx-[-0.25rem] sm:flex sm:gap-0.5 sm:overflow-x-auto sm:px-1 sm:pb-px"
+          className="-mx-2 -mb-px grid grid-cols-6 [scrollbar-width:thin] @3xl:mx-[-0.25rem] @3xl:flex @3xl:gap-0.5 @3xl:overflow-x-auto @3xl:px-1 @3xl:pb-px"
         >
           {TABS.map(({ id, label, short, icon: Icon }) => {
             const count =
@@ -234,23 +236,23 @@ export function Workspace({
                   chooseTab(next);
                   document.getElementById(`kit-tab-${next}`)?.focus();
                 }}
-                className={`-mb-px flex min-w-0 shrink-0 flex-col items-center gap-1 border-b-2 px-0.5 pt-2 pb-2 text-[11px] whitespace-nowrap transition sm:flex-row sm:gap-1.5 sm:px-2.5 sm:pt-3 sm:pb-3 sm:text-sm ${
+                className={`-mb-px flex min-w-0 shrink-0 flex-col items-center gap-1 border-b-2 px-0.5 pt-2 pb-2 text-[11px] whitespace-nowrap transition @xl:text-xs @3xl:flex-row @3xl:gap-1.5 @3xl:px-2.5 @3xl:pt-3 @3xl:pb-3 @3xl:text-sm ${
                   tab === id
                     ? "border-accent font-medium text-ink"
                     : "border-transparent text-muted hover:text-ink"
                 }`}
               >
                 <span className="relative">
-                  <Icon className="size-5 sm:size-4" />
-                  {waiting && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent sm:hidden" />}
+                  <Icon className="size-5 @3xl:size-4" />
+                  {waiting && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent @3xl:hidden" />}
                 </span>
-                <span className="max-[339px]:sr-only sm:hidden">{short}</span>
-                <span className="hidden sm:inline">{label}</span>
+                <span className="max-[339px]:sr-only @3xl:hidden">{short}</span>
+                <span className="hidden @3xl:inline">{label}</span>
                 {count !== null && (
                   <>
                     {/* Phones have no room for the count chip; screen readers still hear it. */}
-                    <span className="sr-only sm:hidden"> {count}</span>
-                    <span className="hidden rounded-full bg-surface-2 px-1.5 text-xs text-muted sm:inline">{count}</span>
+                    <span className="sr-only @3xl:hidden"> {count}</span>
+                    <span className="hidden rounded-full bg-surface-2 px-1.5 text-xs text-muted @3xl:inline">{count}</span>
                   </>
                 )}
               </button>
@@ -279,7 +281,7 @@ export function Workspace({
           />}
         {tab === "ask" && <AskPanel saved={saved} asker={asker} />}
         {tab === "mastery" && <MasteryTab saved={saved} />}
-        {tab === "review" && <ReviewTab saved={saved} onExplain={explainQuestion} />}
+        {tab === "review" && <ReviewTab saved={saved} onExplain={explainQuestion} onGoTo={chooseTab} />}
       </div>
     </section>
   );

@@ -168,15 +168,20 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
                     </li>
                   )}
                   {history.map((item) => (
-                    <li key={item.id} className="group flex items-center">
+                    <li
+                      key={item.id}
+                      // The open kit's highlight spans the row, delete button's slot included.
+                      className={`group flex items-center rounded-lg ${item.id === activeId ? "bg-accent-soft" : ""}`}
+                    >
                       <button
                         role="menuitem"
+                        aria-current={item.id === activeId ? "true" : undefined}
                         onClick={() => {
                           onSelect(item.id);
                           setOpen(false);
                         }}
-                        className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-start transition hover:bg-surface-2 ${
-                          item.id === activeId ? "bg-accent-soft" : ""
+                        className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-start transition ${
+                          item.id === activeId ? "" : "hover:bg-surface-2"
                         }`}
                       >
                         <div className="truncate text-sm font-medium"><FormattedText text={item.kit.title} /></div>

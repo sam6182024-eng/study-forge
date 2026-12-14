@@ -64,7 +64,7 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
           className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm text-muted transition hover:border-accent hover:text-ink"
         >
           <QrCode className="size-4" />
-          <span className="hidden sm:inline">Show QR</span>
+          <span className="hidden sm:inline">Show QR code</span>
           <span className="sr-only sm:hidden">Show a QR code</span>
         </button>
         <button

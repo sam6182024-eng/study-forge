@@ -49,7 +49,7 @@ export function ShareButton({ kit, className }: { kit: StudyKit; className: stri
       >
         {state.kind === "busy" ? <LoaderCircle className="size-4 animate-spin" /> : <Share2 className="size-4" />}
         <span>
-          Share<span className="hidden sm:inline"> Kit</span>
+          Share<span className="hidden sm:inline"> kit</span>
         </span>
       </button>
       {state.kind === "error" && (

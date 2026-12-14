@@ -61,6 +61,11 @@ export default function PrivacyPage() {
           tier: Groq, Mistral, OpenRouter or Google Gemini, depending on which one is available.
         </li>
         <li>
+          Every new kit is then double-checked by Google Gemini: it gets the finished kit together with the text or
+          files it was made from, and answers each question again to catch wrong answers. So pasted text always
+          reaches Gemini too, whichever provider wrote the kit.
+        </li>
+        <li>
           Files (PDFs and photos) go from your browser straight to Google&apos;s Gemini file service, and only Gemini
           reads them. StudyForge deletes them from Google once the kit is made, or when you cancel. After a temporary
           error they&apos;re kept so a retry can use them; Google deletes any file left behind after 48 hours.

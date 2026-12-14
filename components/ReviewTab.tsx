@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CircleCheck, CircleX, Flag, ListChecks, MessageCircleQuestion, PartyPopper, RotateCcw, Trophy } from "lucide-react";
+import { CircleCheck, CircleX, Flag, Layers, ListChecks, MessageCircleQuestion, PartyPopper, RotateCcw, Trophy } from "lucide-react";
 import type { Flashcard, QuizQuestion } from "@/lib/schema";
 import {
   quizPercent,
@@ -33,10 +33,13 @@ function queueFor(saved: SavedKit): Item[] {
 export function ReviewTab({
   saved,
   onExplain,
+  onGoTo,
 }: {
   saved: SavedKit;
   /** "Explain more" on a question answered wrong again (opens Ask). */
   onExplain?: (question: QuizQuestion, picked: number | undefined) => void;
+  /** Opens another tab, from the empty queue: the exam and flashcards are what fill it. */
+  onGoTo?: (tab: "quiz" | "flashcards") => void;
 }) {
   const items = queueFor(saved);
   const percent = quizPercent(saved.quizResult);
@@ -98,12 +101,31 @@ export function ReviewTab({
           </p>
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-6 grid h-64 place-items-center rounded-2xl border border-dashed border-line px-6 text-center text-sm text-muted">
+        <div className="mt-6 grid min-h-64 place-items-center rounded-2xl border border-dashed border-line px-6 py-8 text-center">
           <div>
-            <Flag className="mx-auto mb-2 size-6" />
-            Nothing is waiting in this queue.
-            <br />
-            Flag a flashcard or miss a quiz question to add it.
+            <Flag className="mx-auto size-6 text-muted" aria-hidden />
+            <p className="mt-3 font-medium">Nothing to review yet</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+              Questions you miss in a practice exam and flashcards you flag land here, so you can go over them again.
+            </p>
+            {onGoTo && (
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onGoTo("quiz")}
+                  className="flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink transition hover:opacity-90"
+                >
+                  <ListChecks className="size-4" aria-hidden /> Take a practice exam
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onGoTo("flashcards")}
+                  className="flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm transition hover:bg-surface-2"
+                >
+                  <Layers className="size-4" aria-hidden /> Study flashcards
+                </button>
+              </div>
+            )}
           </div>
         </div>
       ) : done ? (
