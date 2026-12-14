@@ -143,7 +143,7 @@ export function SummaryTab({
               {summary.sections.map(({ heading, bullets, processFlow }, i) => (
                 <div key={i} className="border-l-2 border-accent/40 pl-4 print:mb-2 print:break-inside-avoid print:border-black/30 print:pl-2">
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="font-semibold print:text-[9.5pt]">
+                    <h3 className="min-w-0 flex-1 font-semibold print:text-[9.5pt]">
                       <FormattedText text={heading} />
                     </h3>
                     {onExplain && !draft && (
@@ -160,7 +160,7 @@ export function SummaryTab({
                     {bullets.map((bullet, j) => (
                       <li key={j} className="flex gap-2.5 text-[15px] leading-7 text-ink/90 print:text-[8.5pt] print:leading-snug print:text-black">
                         <span className="mt-3 size-1.5 shrink-0 rounded-full bg-accent/70 print:mt-1.5 print:size-1 print:bg-black" />
-                        <span>
+                        <span className="min-w-0 flex-1">
                           <FormattedText text={bullet} />
                         </span>
                       </li>
@@ -180,7 +180,7 @@ export function SummaryTab({
               {summary.keyPoints.map((point, i) => (
                 <li key={i} className="flex gap-3 text-[15px] leading-7 print:text-[8.5pt] print:leading-snug">
                   <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-accent print:mt-1.5 print:size-1 print:bg-black" />
-                  <span>
+                  <span className="min-w-0 flex-1">
                     <FormattedText text={point} />
                   </span>
                 </li>
@@ -235,7 +235,7 @@ export function SummaryTab({
               {summary.memoryTricks.map((trick, i) => (
                 <li key={i} className="flex gap-3 text-[15px] leading-7 print:text-[8.5pt] print:leading-snug">
                   <Lightbulb className="mt-1.5 size-4 shrink-0 text-warn print:hidden" />
-                  <span>
+                  <span className="min-w-0 flex-1">
                     <FormattedText text={trick} />
                   </span>
                 </li>

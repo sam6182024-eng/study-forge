@@ -160,7 +160,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
               key={i}
               disabled={answered}
               onClick={() => setAnswers((prev) => ({ ...prev, [item.key]: i }))}
-              className={`flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-left text-sm transition disabled:cursor-default ${style}`}
+              className={`flex w-full items-start gap-3 rounded-lg border px-3.5 py-2.5 text-start text-sm transition disabled:cursor-default ${style}`}
             >
               <span
                 className={`grid size-5 shrink-0 place-items-center rounded text-[11px] font-semibold ${

@@ -138,7 +138,14 @@ export function Workspace({
             <h1 className="mt-1 text-2xl font-semibold tracking-tight print:mt-0 print:text-[15pt]"><FormattedText text={kit.title} /></h1>
           </div>
           <div className="print:hidden">
-            <ExportButtons saved={saved} />
+            <ExportButtons
+              saved={saved}
+              onPrint={() => {
+                chooseTab("summary");
+                // Print once the summary has rendered.
+                setTimeout(() => window.print(), 400);
+              }}
+            />
           </div>
         </div>
         {saved.sourceNames.includes(SAMPLE_SOURCE) && onCreate ? (

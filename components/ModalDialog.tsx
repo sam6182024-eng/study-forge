@@ -36,7 +36,7 @@ export function ModalDialog({
       aria-labelledby={labelId}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-left text-ink shadow-xl backdrop:bg-black/40"
+      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-start text-ink shadow-xl backdrop:bg-black/40"
     >
       {open && (
         <div className="p-5 sm:p-6">

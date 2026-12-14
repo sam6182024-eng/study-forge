@@ -96,7 +96,7 @@ export function TodayPanel({
               <div className="min-w-0 flex-1 basis-64">
                 <button
                   onClick={() => onOpen(saved.id, "summary")}
-                  className="block max-w-full truncate text-left font-medium underline-offset-4 hover:text-accent hover:underline"
+                  className="block max-w-full truncate text-start font-medium underline-offset-4 hover:text-accent hover:underline"
                 >
                   <FormattedText text={saved.kit.title} />
                 </button>

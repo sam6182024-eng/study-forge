@@ -51,6 +51,7 @@ import {
   ClientGoneError,
   generateKitWith,
   geminiProviders,
+  NotStudyMaterialError,
   ProvidersBusyError,
   StallError,
   textProviders,
@@ -459,7 +460,8 @@ function errorResponse(error: unknown) {
       error instanceof GeminiFilesError ||
       error instanceof StallError ||
       error instanceof ProvidersBusyError ||
-      error instanceof ClientGoneError
+      error instanceof ClientGoneError ||
+      error instanceof NotStudyMaterialError
     )
   ) {
     console.error("[generate-study-kit]", error instanceof Error ? error.message : error);
@@ -483,6 +485,9 @@ function errorResponse(error: unknown) {
   }
   if (error instanceof InvalidUserKeyError) {
     return jsonError(error.message, 401, "invalid_key");
+  }
+  if (error instanceof NotStudyMaterialError) {
+    return jsonError(error.message, 422, "not_study_material");
   }
   if (
     NoObjectGeneratedError.isInstance(error) ||

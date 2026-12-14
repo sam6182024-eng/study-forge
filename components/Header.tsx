@@ -175,7 +175,7 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
                           onSelect(item.id);
                           setOpen(false);
                         }}
-                        className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left transition hover:bg-surface-2 ${
+                        className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-start transition hover:bg-surface-2 ${
                           item.id === activeId ? "bg-accent-soft" : ""
                         }`}
                       >

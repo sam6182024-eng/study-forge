@@ -17,6 +17,8 @@ export type ApiErrorCode =
   | "network_limit"
   /** Today's kits on the shared key are used up (lib/ai-budget.ts); retryAfterSeconds says when they reset. */
   | "daily_budget"
+  /** The AI found nothing to study in the notes (blank, unreadable, placeholder text). Not charged. */
+  | "not_study_material"
   | "other";
 
 const MIN_WAIT = 5;

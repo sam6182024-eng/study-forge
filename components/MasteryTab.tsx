@@ -155,7 +155,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
               <button
                 onClick={() => toggle(lp.id)}
                 aria-expanded={open}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-surface-2/60"
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-start transition hover:bg-surface-2/60"
               >
                 <span className="shrink-0 rounded-md bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">
                   Point {lp.number}

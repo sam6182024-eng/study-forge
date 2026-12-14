@@ -34,7 +34,7 @@ export function ExamHistoryChart({ attempts }: { attempts: ExamAttempt[] }) {
   const date = (t: number) => new Date(t).toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
 
   return (
-    <figure className="text-left">
+    <figure className="text-start">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted">
           Your exams{attempts.length > SHOWN ? ` (last ${SHOWN})` : ""}
@@ -106,7 +106,7 @@ export function ExamHistoryChart({ attempts }: { attempts: ExamAttempt[] }) {
 export function WeakTopicList({ topics }: { topics: WeakTopic[] }) {
   if (topics.length === 0) return null;
   return (
-    <div className="text-left">
+    <div className="text-start">
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">Focus on</p>
       <ul className="mt-2 space-y-1.5">
         {topics.map((t) => (
@@ -138,7 +138,7 @@ export function TopicBreakdown({
     .sort((a, b) => a.pct - b.pct || b.total - a.total);
   if (rows.length === 0) return null;
   return (
-    <div className="mt-6 rounded-2xl border border-line bg-bg/50 p-5 text-left">
+    <div className="mt-6 rounded-2xl border border-line bg-bg/50 p-5 text-start">
       <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">{heading}</h2>
       <ul className="mt-3 space-y-3">
         {rows.map((r) => {

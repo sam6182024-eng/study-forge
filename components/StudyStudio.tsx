@@ -623,7 +623,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
                       <button
                         onClick={() => showKit(k.id)}
                         aria-current={k.id === activeId ? "page" : undefined}
-                        className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition hover:bg-surface-2 ${
+                        className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-sm transition hover:bg-surface-2 ${
                           k.id === activeId ? "bg-accent-soft font-medium text-ink" : "text-muted"
                         }`}
                       >

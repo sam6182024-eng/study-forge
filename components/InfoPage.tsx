@@ -44,10 +44,11 @@ export function InfoPage({ title, children }: { title: string; children: React.R
 const FOOT_LINKS = [
   { href: "/about", label: "About" },
   { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
   { href: "/contact", label: "Contact" },
 ];
 
-/** The foot of every page: the name, what it is, and About · Privacy · Contact. `children` adds app-only actions. */
+/** The foot of every page: the name, what it is, and About · Privacy · Terms · Contact. `children` adds app-only actions. */
 export function SiteFooter({ children }: { children?: React.ReactNode }) {
   return (
     <footer className="mt-auto border-t border-line print:hidden">

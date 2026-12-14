@@ -103,7 +103,7 @@ export function InstallButton() {
         <Download className="size-4" /> Install app
       </button>
       {showTip && (
-        <span role="note" className="absolute bottom-full left-1/2 mb-2 w-64 -translate-x-1/2 rounded-xl border border-line bg-surface p-3 text-left text-xs text-ink shadow-lg">
+        <span role="note" className="absolute bottom-full left-1/2 mb-2 w-64 -translate-x-1/2 rounded-xl border border-line bg-surface p-3 text-start text-xs text-ink shadow-lg">
           Tap the <strong>Share</strong> button in Safari, then <strong>Add to Home Screen</strong>.
         </span>
       )}

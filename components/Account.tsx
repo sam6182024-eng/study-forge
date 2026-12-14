@@ -264,7 +264,7 @@ function MenuItem({
   return (
     <button
       onClick={onClick}
-      className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-left text-sm hover:bg-surface-2 ${tone === "bad" ? "text-bad" : ""}`}
+      className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-start text-sm hover:bg-surface-2 ${tone === "bad" ? "text-bad" : ""}`}
     >
       <Icon className="size-4" /> {children}
     </button>
@@ -299,7 +299,8 @@ function SignInBody({ onCancel, cancelLabel }: { onCancel: () => void; cancelLab
       </ul>
       <p className="mt-4 text-xs text-muted">
         Free. StudyForge gets your name and email from Google, never your password. You can delete your account any
-        time. <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link>
+        time. <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy</Link> ·{" "}
+        <Link href="/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link>
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm text-bad">

@@ -29,7 +29,14 @@ import {
   type LanguageModel,
   type ModelMessage,
 } from "ai";
-import { normaliseKit, studyKitSchema, type DetailLevel, type KitOptions, type StudyKit } from "@/lib/schema";
+import {
+  normaliseKit,
+  NOT_STUDY_MATERIAL,
+  studyKitSchema,
+  type DetailLevel,
+  type KitOptions,
+  type StudyKit,
+} from "@/lib/schema";
 import { jsonModeInstructions } from "./prompt";
 import { coolDown, coolingDown, cooldownSeconds } from "./cooldown";
 
@@ -194,6 +201,29 @@ export class UnusableKitError extends Error {
   }
 }
 
+/**
+ * The model found nothing to study in the material (blank, unreadable, placeholder text, not notes).
+ * Final: other providers aren't asked, and the student isn't charged a kit.
+ */
+export class NotStudyMaterialError extends Error {
+  override name = "NotStudyMaterialError";
+  readonly reason: string;
+  constructor(reason: string) {
+    const said = reason.trim().replace(/\*\*/g, "");
+    const sentence = said && !/[.!?؟。]$/.test(said) ? `${said}.` : said;
+    super(
+      [
+        "This doesn't look like notes StudyForge can make a kit from.",
+        sentence,
+        "Try a clearer photo, a different file, or paste the text instead. This didn't count towards your kits.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+    this.reason = reason;
+  }
+}
+
 type KitRequest = {
   instructions: string;
   messages: ModelMessage[];
@@ -268,7 +298,9 @@ async function streamKit(
 
     // Count limits and answer-index checks happen here because the schema
     // can't carry them; this also gives items unique ids.
-    const kit = normaliseKit(await result.output, request.detailLevel, request.options);
+    const output = await result.output;
+    if (output.title.trim() === NOT_STUDY_MATERIAL) throw new NotStudyMaterialError(output.summary.tldr.trim());
+    const kit = normaliseKit(output, request.detailLevel, request.options);
     if (kit.quiz.length < MIN_QUIZ || kit.flashcards.length < MIN_FLASHCARDS) {
       throw new UnusableKitError();
     }
@@ -315,7 +347,7 @@ export async function generateKitWith(
         return { kit, provider: provider.name, model: modelId(provider) };
       } catch (caught) {
         const error = RetryError.isInstance(caught) ? caught.lastError : caught;
-        if (error instanceof ClientGoneError) throw error;
+        if (error instanceof ClientGoneError || error instanceof NotStudyMaterialError) throw error;
         lastError = error;
         hooks.onAttemptFailed?.(modelId(provider), (Date.now() - started) / 1000);
         if (streamed) hooks.onReset?.();

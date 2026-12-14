@@ -467,7 +467,7 @@ export function QuizTab({
               key={i}
               disabled={answered}
               onClick={() => answer(i)}
-              className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-[15px] transition disabled:cursor-default ${style}`}
+              className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-start text-[15px] transition disabled:cursor-default ${style}`}
             >
               <span
                 className={`grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold ${

@@ -100,8 +100,8 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     assert.ok(ld.keywords);
   });
 
-  test("/about, /privacy and /contact load with their own canonical links", async () => {
-    for (const path of ["/about", "/privacy", "/contact"]) {
+  test("/about, /privacy, /terms and /contact load with their own canonical links", async () => {
+    for (const path of ["/about", "/privacy", "/terms", "/contact"]) {
       const res = await get(path, "text/html");
       assert.equal(res.status, 200, path);
       assert.match(await res.text(), new RegExp(`<link rel="canonical" href="[^"]+${path}"`));
@@ -110,7 +110,7 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
 
   test("the trust pages each have at least 500 characters of text", async () => {
     // Agent-readiness checks (Is Agentic) want real About, Contact and Privacy pages.
-    for (const path of ["/about", "/privacy", "/contact"]) {
+    for (const path of ["/about", "/privacy", "/terms", "/contact"]) {
       const html = await (await get(path, "text/html")).text();
       const main = html.match(/<main[\s\S]*?<\/main>/)?.[0] ?? "";
       const text = main.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/g, "x").replace(/\s+/g, " ").trim();

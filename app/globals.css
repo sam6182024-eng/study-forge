@@ -223,6 +223,17 @@ body {
   padding: 2px 0;
 }
 
+/*
+ * Right-to-left kits (notes in Arabic, Hebrew, Persian, Urdu...): every paragraph, button and label
+ * takes its direction from its own first letter, so Arabic text aligns right with its punctuation
+ * ("؟") at the right end, while the English interface around it stays left to right. Layout
+ * (flex order, margins) isn't flipped: only how each piece of text runs. Inline pieces (bold terms,
+ * a Latin formula in an Arabic sentence) are isolated the same way. KaTeX math keeps its own layout.
+ */
+:where(body *:not(svg, svg *, .katex, .katex *)) {
+  unicode-bidi: plaintext;
+}
+
 /* Print / Save PDF from the Summary tab: a compact, light study guide. */
 @media print {
   @page {

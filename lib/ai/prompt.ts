@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NO_KIT_OPTIONS, studyKitSchema, type DetailLevel, type KitOptions, type KitStyle } from "@/lib/schema";
+import { NO_KIT_OPTIONS, NOT_STUDY_MATERIAL, studyKitSchema, type DetailLevel, type KitOptions, type KitStyle } from "@/lib/schema";
 
 type Ranges = {
   sections: string;
@@ -97,8 +97,11 @@ range is a firm MINIMUM, even for short material: test the same facts from diffe
 cause, consequence, date, comparison) rather than returning fewer items.
 
 Rules:
+- Language: write every part of the kit in the language the material is written in (Arabic notes get
+  an Arabic kit, French notes a French one), unless the focus asks for another language. Formulas,
+  units and chemical symbols stay as they are.
 - title: concise topic title detected from the material.
-- summary.tldr: exactly 2 plain-English sentences giving the big picture: what this is about and why it
+- summary.tldr: exactly 2 plain-language sentences giving the big picture: what this is about and why it
   matters. No jargon a beginner wouldn't know.
 - summary.sections: one entry per major topic or section of the material, in the material's order
   (${r.sections}). Each has a heading and ${r.bullets} bullets with that part's specific facts, one idea
@@ -138,7 +141,12 @@ Rules:
   answer is right and why the other options are wrong.
 - Use short unique ids such as "f1", "f2" and "q1", "q2".
 - Use **bold** only inside summary bullets, the tldr and memory tricks.
-- If the material is unreadable or empty, still return the best kit you can and say so in the tldr.
+- If there is nothing in the material to study (it is blank, unreadable, too blurry to read, placeholder
+  text such as "lorem ipsum", random characters, or a photo or file that isn't notes or learning material),
+  don't invent a kit: set title to exactly ${NOT_STUDY_MATERIAL}, write one short, friendly sentence in
+  summary.tldr saying what you see instead (for example "This photo is too blurry to read."), and leave
+  sections, flashcards, quiz and learningPoints empty. Short or messy notes that do teach something are
+  study material: make the best kit you can from them.
 
 Symbols, formulas and math (applies to every field):
 - Write simple subscripts, superscripts, chemical formulas and symbols directly as Unicode characters,

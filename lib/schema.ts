@@ -90,6 +90,9 @@ const quizQuestionSchema = z.object({
 });
 
 /** What the AI must return. */
+/** The title the AI gives material with nothing to study in it (see lib/ai/prompt.ts). Never shown. */
+export const NOT_STUDY_MATERIAL = "NOT_STUDY_MATERIAL";
+
 export const studyKitSchema = z.object({
   title: z.string(),
   summary: summarySchema,

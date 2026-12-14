@@ -3,7 +3,7 @@
  * summary so far, and how many practice items are done. Built on the server
  * from the model's partial JSON, so the browser only ever gets clean data.
  */
-import type { DetailLevel, Summary } from "./schema";
+import { NOT_STUDY_MATERIAL, type DetailLevel, type Summary } from "./schema";
 
 export type KitPreview = {
   title: string;
@@ -56,8 +56,12 @@ export function previewFromPartial(partial: unknown, detailLevel: DetailLevel): 
   const quiz = finished(kit, "quiz", (q) => text(q.question) && list(q.options).length >= 2);
   const learningPoints = finished(kit, "learningPoints", (lp) => text(lp.title));
 
+  // The sentinel for "not study material" (see lib/ai/prompt.ts) is never shown, even half-written,
+  // and neither is the summary under it: the student sees the reason as an error instead.
+  const title = text(kit.title);
+  const declined = title.trim() === NOT_STUDY_MATERIAL;
   return {
-    title: text(kit.title),
+    title: title && NOT_STUDY_MATERIAL.startsWith(title.trim()) ? "" : title,
     phase: "flashcards" in kit || "quiz" in kit || "learningPoints" in kit ? "practice" : "summary",
     counts: {
       flashcards: flashcards.length,
@@ -66,7 +70,7 @@ export function previewFromPartial(partial: unknown, detailLevel: DetailLevel): 
     },
     summary: {
       detailLevel,
-      tldr: text(summary.tldr),
+      tldr: declined ? "" : text(summary.tldr),
       sections: objects(summary.sections)
         .map((s) => ({ heading: text(s.heading), bullets: strings(s.bullets), processFlow: text(s.processFlow) }))
         .filter((s) => s.heading.trim()),

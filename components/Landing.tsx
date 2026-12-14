@@ -573,7 +573,7 @@ function Faq({ kitsPerHour }: { kitsPerHour: number }) {
         <div className="faq mt-12 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
           {faqItems(kitsPerHour).map(({ q, a }) => (
             <details key={q} name="faq" className="group">
-              <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left text-[15px] font-medium transition hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-6">
+              <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-5 py-4 text-start text-[15px] font-medium transition hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-6">
                 {q}
                 <ChevronDown className="faq-chevron size-4 shrink-0 text-muted transition-transform" aria-hidden />
               </summary>

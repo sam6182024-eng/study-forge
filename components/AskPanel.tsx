@@ -280,7 +280,7 @@ export function AskPanel({ saved, asker }: { saved: SavedKit; asker: Asker }) {
                 <button
                   key={s}
                   onClick={() => submit(s)}
-                  className="rounded-full border border-line bg-bg/60 px-3 py-1.5 text-left text-sm transition hover:border-accent hover:bg-accent-soft"
+                  className="rounded-full border border-line bg-bg/60 px-3 py-1.5 text-start text-sm transition hover:border-accent hover:bg-accent-soft"
                 >
                   <FormattedText text={s} />
                 </button>

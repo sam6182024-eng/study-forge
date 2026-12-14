@@ -58,7 +58,7 @@ export function FeedbackButton({ className = "" }: { className?: string }) {
         ref={dialog}
         aria-labelledby="feedback-title"
         onClick={(e) => e.target === dialog.current && close()}
-        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-left text-ink shadow-xl backdrop:bg-black/40"
+        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-start text-ink shadow-xl backdrop:bg-black/40"
       >
         <form onSubmit={submit} className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
