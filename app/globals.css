@@ -86,6 +86,13 @@ html {
  */
 html[data-kits] .first-visit-only {
   visibility: hidden;
+  /* Failsafe: if the app never starts (a script blocked or broken), show the page anyway. */
+  animation: reveal 0s 3s forwards;
+}
+@keyframes reveal {
+  to {
+    visibility: visible;
+  }
 }
 
 /* FAQ accordion: native <details>, with the browser's marker swapped for our chevron. */
@@ -147,6 +154,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* "html" outranks the plain rules, wherever they sit in this file. */
+  html .call-out,
+  html .fade-in {
+    animation: none;
+  }
   .skeleton {
     animation: none;
   }

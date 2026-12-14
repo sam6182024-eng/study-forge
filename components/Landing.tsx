@@ -28,6 +28,7 @@ import { SummaryTab } from "./SummaryTab";
 import { FlipCard } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
 import { FormattedText } from "./FormattedText";
+import { CREATE_LABEL } from "./InputCard";
 import { LOCALE } from "@/lib/locale";
 
 /*
@@ -75,8 +76,8 @@ export function HeroCopy({ onCreate, onSample }: Actions) {
         practice exams, and a day-by-day study plan built around your test date.
       </p>
       <div className="mt-8 flex flex-col gap-3 min-[460px]:flex-row">
-        <button type="button" onClick={onCreate} className={primaryCta}>
-          Create My Free Study Kit <ArrowRight className="size-4" aria-hidden />
+        <button type="button" onClick={onCreate} data-cta="" className={primaryCta}>
+          {CREATE_LABEL} <ArrowRight className="size-4" aria-hidden />
         </button>
         <button type="button" onClick={onSample} className={secondaryCta}>
           <FlaskConical className="size-4 text-accent" aria-hidden /> Explore a Sample Kit
@@ -179,7 +180,18 @@ function ProductPreview({ onSample }: { onSample: () => void }) {
                 role="tab"
                 aria-selected={tab === id}
                 aria-controls={tab === id ? "preview-panel" : undefined}
+                tabIndex={tab === id ? 0 : -1}
                 onClick={() => setTab(id)}
+                onKeyDown={(e) => {
+                  // Arrow keys move between tabs, as in any tab list.
+                  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                  if (!step) return;
+                  e.preventDefault();
+                  const i = PREVIEW_TABS.findIndex((t) => t.id === tab);
+                  const next = PREVIEW_TABS[(i + step + PREVIEW_TABS.length) % PREVIEW_TABS.length].id;
+                  setTab(next);
+                  document.getElementById(`preview-tab-${next}`)?.focus();
+                }}
                 className={`flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition sm:justify-start ${
                   tab === id ? "bg-surface font-medium text-ink shadow-card" : "text-muted hover:bg-surface/60 hover:text-ink"
                 }`}
@@ -202,7 +214,7 @@ function ProductPreview({ onSample }: { onSample: () => void }) {
             )}
             {tab === "flashcards" && <FlashcardPreview />}
             {tab === "exam" && (
-              <QuizTab kitId={null} kitTitle={SAMPLE_KIT.title} questions={SAMPLE_KIT.quiz} />
+              <QuizTab kitId={null} kitTitle={SAMPLE_KIT.title} questions={SAMPLE_KIT.quiz} startWith={3} reportable={false} />
             )}
             {tab === "plan" && <PlanPreview />}
           </div>
@@ -557,7 +569,7 @@ function Faq({ kitsPerHour }: { kitsPerHour: number }) {
   return (
     <section id="faq" aria-labelledby="faq-title" className="border-t border-line bg-surface-2/40 py-20 sm:py-28">
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-        <SectionHeading id="faq-title" eyebrow="FAQ" title="Questions, answered" />
+        <SectionHeading id="faq-title" eyebrow="FAQ" title="Frequently Asked Questions" />
         <div className="faq mt-12 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
           {faqItems(kitsPerHour).map(({ q, a }) => (
             <details key={q} name="faq" className="group">
@@ -576,6 +588,29 @@ function Faq({ kitsPerHour }: { kitsPerHour: number }) {
 
 /* ---------------- final call to action ---------------- */
 
+/**
+ * Phones and tablets: a Create button pinned to the bottom of the screen, shown only while
+ * none of the page's own Create buttons is in view. Wide screens get one in the header instead.
+ */
+export function StickyCta({ show, onCreate }: { show: boolean; onCreate: () => void }) {
+  return (
+    <>
+      {/* Room at the end of the page, so the bar never covers the footer. */}
+      <div aria-hidden className="h-20 lg:hidden" />
+      <div
+        inert={!show}
+        className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur transition-transform duration-300 lg:hidden print:hidden ${
+          show ? "translate-y-0" : "translate-y-full"
+        }`}
+      >
+        <button type="button" onClick={onCreate} className={`${primaryCta} w-full`}>
+          {CREATE_LABEL} <ArrowRight className="size-4" aria-hidden />
+        </button>
+      </div>
+    </>
+  );
+}
+
 function FinalCta({ onCreate }: { onCreate: () => void }) {
   return (
     <section aria-labelledby="final-title" className="border-t border-line py-20 sm:py-28">
@@ -587,7 +622,7 @@ function FinalCta({ onCreate }: { onCreate: () => void }) {
           <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg">
             Turn your notes into a personalized study kit and start preparing smarter today.
           </p>
-          <button type="button" onClick={onCreate} className={`${primaryCta} mt-8`}>
+          <button type="button" onClick={onCreate} data-cta="" className={`${primaryCta} mt-8`}>
             Create Your Free Study Kit <ArrowRight className="size-4" aria-hidden />
           </button>
           <p className="mt-4 text-sm text-muted">Free to start. No sign-up required.</p>

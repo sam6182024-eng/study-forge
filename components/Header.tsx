@@ -24,6 +24,7 @@ import { FormattedText } from "./FormattedText";
 import { ImportButton } from "./ImportButton";
 import { AccountButton } from "./Account";
 import { ModalDialog, dangerButton, quietButton } from "./ModalDialog";
+import { CREATE_LABEL } from "./InputCard";
 import { LOCALE } from "@/lib/locale";
 
 /** " (3 due)" after the card count, or nothing. */
@@ -39,8 +40,10 @@ type Props = {
   importDisabled?: boolean;
   /** Show sign-in (Google sign-in is set up). */
   accounts?: boolean;
-  /** On the first-visit page: show links to its sections and a Create button. */
+  /** On the first-visit page: show links to its sections. */
   firstVisit?: boolean;
+  /** Show the Create button (wide screens; once the page's own Create buttons are out of view). */
+  showCreate?: boolean;
   /** Takes the student to the upload card. */
   onCreate?: () => void;
 };
@@ -52,7 +55,7 @@ const SECTION_LINKS = [
   { href: "#faq", label: "FAQ" },
 ];
 
-export function Header({ activeId, onSelect, onNew, importDisabled, accounts = false, firstVisit = false, onCreate }: Props) {
+export function Header({ activeId, onSelect, onNew, importDisabled, accounts = false, firstVisit = false, showCreate = false, onCreate }: Props) {
   const theme = useTheme();
   const history = useHistory();
   const today = useToday();
@@ -99,12 +102,12 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
         )}
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {firstVisit && onCreate && (
+          {showCreate && onCreate && (
             <button
               onClick={onCreate}
-              className="hidden min-h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-ink shadow-card transition hover:opacity-90 lg:flex"
+              className="fade-in hidden min-h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-ink shadow-card transition hover:opacity-90 lg:flex"
             >
-              Create free kit <ArrowRight className="size-4" aria-hidden />
+              {CREATE_LABEL} <ArrowRight className="size-4" aria-hidden />
             </button>
           )}
           {/* Hidden on the narrowest screens (or big text): the logo starts a new kit too. On the

@@ -34,7 +34,8 @@ import { Header } from "./Header";
 import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
-import { HeroCopy, LandingSections } from "./Landing";
+import { HeroCopy, LandingSections, StickyCta } from "./Landing";
+import { showToast } from "./Toast";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
 import { FeedbackButton } from "./FeedbackDialog";
 import { SiteFooter } from "./InfoPage";
@@ -147,6 +148,8 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
   const [retryWait, setRetryWait] = useState<RetryWait | null>(null);
   const [now, setNow] = useState(0);
   const [fallback, setFallback] = useState<Fallback | null>(null);
+  /** On the first-visit page: none of its Create buttons (hero, upload card, closing section) is on screen. */
+  const [ctaOffScreen, setCtaOffScreen] = useState(false);
 
   /**
    * Files the server kept with Google after a temporary failure, reused by
@@ -230,6 +233,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
       kept.current = null;
       autoRetries.current = 0;
       const entry = saveKit(result.kit, names);
+      showToast("Your study kit is ready. It's saved in this browser, under History.");
       // A second kit is when signing in (to keep them all on every device) starts to matter.
       // The sample kit doesn't count: this is the student's second kit of their own.
       if (readHistory().filter((k) => !k.sourceNames.includes(SAMPLE_SOURCE)).length >= 2) requestSignInPrompt("second-kit");
@@ -321,7 +325,17 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
     card.classList.remove("call-out");
     void card.offsetWidth; // restart the animation
     card.classList.add("call-out");
-    card.querySelector<HTMLElement>("[data-create-focus]")?.focus({ preventScroll: true });
+    const target = card.querySelector<HTMLElement>("[data-create-focus]");
+    target?.focus({ preventScroll: true });
+    // Nothing chosen yet: go straight to choosing the notes.
+    if (target?.hasAttribute("data-create-open")) target.click();
+  }
+
+  /** From the sample kit's banner: back to the home page and its upload card. */
+  function startOwnKit() {
+    showKit(null);
+    // After the home page has rendered (two frames), while the click still counts as the student's.
+    requestAnimationFrame(() => requestAnimationFrame(focusCreate));
   }
 
   /** Opening another kit while a retry is pending or the key panel is up ends that generation. */
@@ -333,6 +347,22 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
     window.scrollTo({ top: 0 });
     setError(null);
   }
+
+  // The header's Create button (wide screens) and the bottom bar (phones, tablets) only appear
+  // once the page's own Create buttons have scrolled away, so there's never more than one.
+  useEffect(() => {
+    if (!firstVisit) return;
+    const visible = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      setCtaOffScreen(visible.size === 0);
+    });
+    document.querySelectorAll("[data-cta]").forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [firstVisit]);
 
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   useEffect(() => initFake429FromUrl(), []);
@@ -468,12 +498,19 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
 
   return (
     <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:shadow-pop"
+      >
+        Skip to content
+      </a>
       <Header
         activeId={activeId}
         onSelect={showKit}
         onNew={() => showKit(null)}
         onCreate={focusCreate}
         firstVisit={firstVisit}
+        showCreate={firstVisit && ctaOffScreen}
         importDisabled={busy}
         accounts={accounts}
       />
@@ -481,7 +518,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
       <AccountSession enabled={accounts} history={history} />
       <SignInPrompt enabled={accounts} />
       {firstVisit ? (
-        <main className="first-visit-only flex-1">
+        <main id="main" className="first-visit-only flex-1">
           <section
             aria-labelledby="hero-title"
             className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-10 pb-20 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:items-center lg:gap-16 lg:pt-20 lg:pb-28"
@@ -495,7 +532,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
           <LandingSections onCreate={focusCreate} onSample={trySample} kitsPerHour={kitsPerHour} />
         </main>
       ) : (
-        <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start print:block print:max-w-none print:p-0">
+        <main id="main" className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start print:block print:max-w-none print:p-0">
           {/* On phones the form would push the kit below the fold: show it only on the home screen. */}
           <aside className={`lg:sticky lg:top-22 print:hidden ${landing ? "" : "max-lg:hidden"}`}>
             {inputCard}
@@ -575,7 +612,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
             ) : isLoading ? (
               <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
             ) : active ? (
-              <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} />
+              <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} onCreate={startOwnKit} />
             ) : mockGroup ? (
               <MockExam key={mockGroup.key} group={mockGroup} onClose={() => setMockKey(null)} />
             ) : history.length > 0 ? (
@@ -599,6 +636,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         </div>
         <InstallButton />
       </SiteFooter>
+      {firstVisit && <StickyCta show={ctaOffScreen} onCreate={focusCreate} />}
     </>
   );
 }

@@ -299,18 +299,21 @@ function Readiness({ percent }: { percent: number }) {
 }
 
 /** Plan a new test, or change or remove one. */
-function ExamDialog({
+export function ExamDialog({
   open,
   onClose,
   editing,
   history,
   today,
+  preselect,
 }: {
   open: boolean;
   onClose: () => void;
   editing: ExamGroup | null;
   history: SavedKit[];
   today: string;
+  /** A kit to tick to start with (planning from that kit's page). */
+  preselect?: string;
 }) {
   return (
     <ModalDialog
@@ -321,7 +324,7 @@ function ExamDialog({
       description="Each day, Today's study shows what to do so you've covered everything by the test."
     >
       {/* Mounted only while open, so the form starts fresh each time. */}
-      {open && <ExamForm editing={editing} history={history} today={today} onDone={onClose} />}
+      {open && <ExamForm editing={editing} history={history} today={today} preselect={preselect} onDone={onClose} />}
     </ModalDialog>
   );
 }
@@ -330,17 +333,19 @@ function ExamForm({
   editing,
   history,
   today,
+  preselect,
   onDone,
 }: {
   editing: ExamGroup | null;
   history: SavedKit[];
   today: string;
+  preselect?: string;
   onDone: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? "");
   const [date, setDate] = useState(editing?.date ?? "");
   const [chosen, setChosen] = useState<string[]>(
-    editing ? editing.kits.map((k) => k.id) : history.length === 1 ? [history[0].id] : [],
+    editing ? editing.kits.map((k) => k.id) : preselect ? [preselect] : history.length === 1 ? [history[0].id] : [],
   );
   const [problem, setProblem] = useState<string | null>(null);
   // Any change may fix what was wrong, so the message waits for the next save.

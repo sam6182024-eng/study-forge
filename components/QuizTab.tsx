@@ -144,6 +144,8 @@ export function QuizTab({
   from = "this kit's",
   title = "Exam mode",
   titleFor,
+  startWith,
+  reportable = true,
 }: {
   kitId: string | null;
   kitTitle: string;
@@ -162,10 +164,14 @@ export function QuizTab({
   title?: string;
   /** The kit a question came from, when that varies (for reports). */
   titleFor?: (question: QuizQuestion) => string;
+  /** Skip the setup screen and start straight away with this many questions (the home page preview). */
+  startWith?: number;
+  /** Show "Report a problem" under each question. */
+  reportable?: boolean;
 }) {
   const saver = record ?? (kitId ? kitRecord(kitId) : null);
   // Null until the student picks how many questions to take.
-  const [pool, setPool] = useState<QuizQuestion[] | null>(null);
+  const [pool, setPool] = useState<QuizQuestion[] | null>(() => (startWith ? pick(questions, startWith) : null));
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [finished, setFinished] = useState(false);
@@ -435,20 +441,24 @@ export function QuizTab({
       )}
 
       <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
-        <ReportProblem
-          key={q.id}
-          kitTitle={titleFor?.(q) ?? kitTitle}
-          item={{
-            kind: "question",
-            question: q.question,
-            options: q.options,
-            correctIndex: q.correctIndex,
-            explanation: q.explanation,
-          }}
-          remove={saver ? () => saver.remove(q.id) : undefined}
-          onRemoved={() => dropQuestion(q.id)}
-          className="min-w-0 flex-[1_1_9rem]"
-        />
+        {reportable ? (
+          <ReportProblem
+            key={q.id}
+            kitTitle={titleFor?.(q) ?? kitTitle}
+            item={{
+              kind: "question",
+              question: q.question,
+              options: q.options,
+              correctIndex: q.correctIndex,
+              explanation: q.explanation,
+            }}
+            remove={saver ? () => saver.remove(q.id) : undefined}
+            onRemoved={() => dropQuestion(q.id)}
+            className="min-w-0 flex-[1_1_9rem]"
+          />
+        ) : (
+          <span />
+        )}
         <button
           disabled={!answered}
           onClick={() => (current + 1 < pool.length ? setCurrent(current + 1) : finishExam())}

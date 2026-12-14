@@ -1,8 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Layers, ListChecks, LoaderCircle, MessageCircleQuestion, RotateCcw, Target } from "lucide-react";
-import { examHistory, masteryStatus, quizPercent, type SavedKit } from "@/lib/store";
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarCheck,
+  FlaskConical,
+  Layers,
+  ListChecks,
+  LoaderCircle,
+  MessageCircleQuestion,
+  RotateCcw,
+  Target,
+} from "lucide-react";
+import { examHistory, masteryStatus, quizPercent, useHistory, type SavedKit } from "@/lib/store";
+import { SAMPLE_SOURCE } from "@/lib/sample-kit";
+import { ExamDialog } from "./ExamPlanner";
+import { CREATE_LABEL } from "./InputCard";
 import { weakTopics } from "@/lib/insights";
 import { daysBetween, dueCards, useToday } from "@/lib/srs";
 import { untilText } from "@/lib/exam-plan";
@@ -28,8 +42,19 @@ const TABS = [
 
 export type TabId = (typeof TABS)[number]["id"];
 
-export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; initialTab?: TabId }) {
+export function Workspace({
+  saved,
+  initialTab = "summary",
+  onCreate,
+}: {
+  saved: SavedKit;
+  initialTab?: TabId;
+  /** Back to the upload card, from the sample kit's banner. */
+  onCreate?: () => void;
+}) {
   const [tab, setTab] = useState<TabId>(initialTab);
+  const [planning, setPlanning] = useState(false);
+  const history = useHistory();
   const asker = useAsk(saved);
 
   /** Opens the Ask tab and asks straight away. */
@@ -97,6 +122,45 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
             <ExportButtons saved={saved} />
           </div>
         </div>
+        {saved.sourceNames.includes(SAMPLE_SOURCE) && onCreate ? (
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-accent/30 bg-accent-soft/50 px-4 py-3 print:hidden">
+            <FlaskConical className="size-5 shrink-0 text-accent" aria-hidden />
+            <p className="min-w-0 flex-1 basis-56 text-sm">
+              <span className="font-medium">This is the sample kit.</span>{" "}
+              <span className="text-muted">Make one just like it from your own notes in about a minute.</span>
+            </p>
+            <button
+              type="button"
+              onClick={onCreate}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-ink shadow-card transition hover:opacity-90"
+            >
+              {CREATE_LABEL} <ArrowRight className="size-4" aria-hidden />
+            </button>
+          </div>
+        ) : (
+          !saved.exam &&
+          today && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm print:hidden">
+              <CalendarCheck className="size-4 shrink-0 text-accent" aria-hidden />
+              <span className="text-muted">Got a test coming up? Add its date and StudyForge plans each day until then.</span>
+              <button
+                type="button"
+                onClick={() => setPlanning(true)}
+                className="-my-2 py-2 font-medium text-accent underline-offset-4 hover:underline"
+              >
+                Plan a test
+              </button>
+              <ExamDialog
+                open={planning}
+                onClose={() => setPlanning(false)}
+                editing={null}
+                history={history}
+                today={today}
+                preselect={saved.id}
+              />
+            </div>
+          )
+        )}
         <div
           role="tablist"
           className="-mx-2 mt-4 -mb-px grid grid-cols-6 sm:mx-[-0.25rem] sm:mt-5 sm:flex sm:gap-1 sm:overflow-x-auto sm:px-1 sm:pb-px print:hidden"
@@ -175,8 +239,8 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
 
 export const LOADING_STEPS = [
   "Reading your notes...",
-  "Analyzing with AI...",
-  "Generating summary, flashcards, and quizzes...",
+  "Finding the key ideas...",
+  "Writing your summary, flashcards and exam...",
 ] as const;
 
 export type UploadProgress = { sent: number; total: number };

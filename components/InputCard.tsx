@@ -256,6 +256,8 @@ export function InputCard({
       role="button"
       tabIndex={0}
       data-create-focus=""
+      // The big zone (nothing chosen yet): "Create" buttons elsewhere open the file picker through it.
+      data-create-open={compact ? undefined : ""}
       onClick={() => inputRef.current?.click()}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -324,6 +326,7 @@ export function InputCard({
   return (
     <div
       id="create"
+      data-cta=""
       className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
     >
       <div className="mb-4">
@@ -603,9 +606,9 @@ export function InputCard({
       ) : (
         !loading && (
           <p className="mt-3 text-center text-xs text-muted">
-            Free, no sign-up · Usually ready in about a minute ·{" "}
+            Usually ready in about a minute ·{" "}
             <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
-              Privacy
+              How your files are handled
             </Link>
           </p>
         )
