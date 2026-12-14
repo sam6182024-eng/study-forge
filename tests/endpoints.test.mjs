@@ -80,7 +80,7 @@ describe("public endpoints", { skip: BASE ? false : "set BASE_URL to check a run
     const body = await res.text();
     assert.match(body, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 4);
+    assert.equal(locs.length, 5); // home, about, privacy, terms, contact
     for (const loc of locs) {
       // The sitemap holds production URLs; fetch the same paths on the site under test.
       const path = new URL(loc).pathname;
