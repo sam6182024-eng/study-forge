@@ -2,6 +2,7 @@ import type { jsPDF } from "jspdf";
 import { MASTERY_THRESHOLD, masteryStatus, pointPercent, type SavedKit } from "./store";
 import { downloadBlob, fileNameFor } from "./export";
 import { mathToPlainText } from "./math";
+import { LOCALE } from "./locale";
 
 /* ---------------- layout constants (mm, A4 portrait) ---------------- */
 
@@ -201,7 +202,7 @@ export async function exportStudyGuidePdf(saved: SavedKit) {
   w.space(2);
   w.text(kit.title, { size: 24, bold: true });
   w.space(2);
-  const date = new Date(saved.createdAt).toLocaleDateString(undefined, {
+  const date = new Date(saved.createdAt).toLocaleDateString(LOCALE, {
     year: "numeric",
     month: "long",
     day: "numeric",

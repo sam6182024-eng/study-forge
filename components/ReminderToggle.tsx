@@ -12,12 +12,13 @@ import {
 } from "@/lib/reminders";
 import { requestSignInPrompt } from "@/lib/sign-in-prompt";
 import type { SavedKit } from "@/lib/store";
+import { LOCALE } from "@/lib/locale";
 
 /** Times offered for the daily reminder: 6 am to 10 pm. */
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 6);
 
 function hourLabel(hour: number) {
-  return new Date(2000, 0, 1, hour).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return new Date(2000, 0, 1, hour).toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 /** "today at 5 PM", "tomorrow at 5 PM", "on Friday at 5 PM" */
@@ -25,9 +26,9 @@ function describeNext(at: number) {
   const when = new Date(at);
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOfDay(when) - startOfDay(new Date())) / 86_400_000);
-  const time = when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = when.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit", hour12: true });
   const day =
-    days <= 0 ? "today" : days === 1 ? "tomorrow" : days < 7 ? `on ${when.toLocaleDateString([], { weekday: "long" })}` : `on ${when.toLocaleDateString([], { day: "numeric", month: "short" })}`;
+    days <= 0 ? "today" : days === 1 ? "tomorrow" : days < 7 ? `on ${when.toLocaleDateString(LOCALE, { weekday: "long" })}` : `on ${when.toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}`;
   return `${day} at ${time}`;
 }
 

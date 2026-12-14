@@ -24,6 +24,7 @@ import {
   type KitStyle,
 } from "@/lib/schema";
 import { KitOptionsPanel } from "@/components/KitOptionsPanel";
+import { LOCALE } from "@/lib/locale";
 
 export type PendingFile = {
   id: string;
@@ -70,7 +71,7 @@ export function inputProblem(mode: InputMode, files: PendingFile[], text: string
     const n = text.trim().length;
     if (n === 0) return "Paste your notes to get started.";
     if (n < MIN_TEXT_CHARS) return "Add a few more sentences to build a kit from.";
-    if (n > MAX_PASTE_CHARS) return `Text is over the ${MAX_PASTE_CHARS.toLocaleString()}-character limit.`;
+    if (n > MAX_PASTE_CHARS) return `Text is over the ${MAX_PASTE_CHARS.toLocaleString(LOCALE)}-character limit.`;
     return null;
   }
   if (files.length === 0) return "Add a file to get started.";
@@ -522,7 +523,7 @@ export function InputCard({
                 </button>
               )}
               <span className={textLength >= MAX_PASTE_CHARS ? "text-warn" : ""}>
-                {textLength.toLocaleString()} / {MAX_PASTE_CHARS.toLocaleString()}
+                {textLength.toLocaleString(LOCALE)} / {MAX_PASTE_CHARS.toLocaleString(LOCALE)}
               </span>
             </span>
           </p>

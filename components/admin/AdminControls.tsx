@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 import { LoaderCircle, LogIn } from "lucide-react";
 import { refreshAccount, SIGNED_IN_PARAM, signInWithGoogle } from "@/lib/account";
+import { LOCALE } from "@/lib/locale";
 
 const noSubscribe = () => () => {};
 
@@ -12,7 +13,7 @@ export function LocalTime({ iso, dateOnly = false }: { iso: string; dateOnly?: b
   const text = useSyncExternalStore(
     noSubscribe,
     () =>
-      new Date(iso).toLocaleString([], dateOnly ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" }),
+      new Date(iso).toLocaleString(LOCALE, dateOnly ? { dateStyle: "medium" } : { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }),
     () => (dateOnly ? iso.slice(0, 10) : `${iso.slice(0, 16).replace("T", " ")} UTC`),
   );
   return <time dateTime={iso}>{text}</time>;

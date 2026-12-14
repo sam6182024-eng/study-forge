@@ -4,6 +4,7 @@ import { CircleAlert, TrendingDown, TrendingUp } from "lucide-react";
 import { MASTERY_THRESHOLD, type ExamAttempt, type TopicScore } from "@/lib/store";
 import type { WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
+import { LOCALE } from "@/lib/locale";
 
 const SHOWN = 8;
 
@@ -30,7 +31,7 @@ export function ExamHistoryChart({ attempts }: { attempts: ExamAttempt[] }) {
   const shown = attempts.slice(-SHOWN);
   if (shown.length === 0) return null;
   const scores = shown.map(percent);
-  const date = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const date = (t: number) => new Date(t).toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
 
   return (
     <figure className="text-left">

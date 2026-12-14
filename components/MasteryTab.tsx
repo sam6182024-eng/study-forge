@@ -14,6 +14,7 @@ import {
 import { MiniQuiz, type MiniQuizItem } from "./MiniQuiz";
 import { Paragraphs } from "./Paragraphs";
 import { FormattedText } from "./FormattedText";
+import { LOCALE } from "@/lib/locale";
 
 const STATUS: Record<MasteryStatus, { label: string; className: string }> = {
   unattempted: { label: "Unattempted", className: "bg-surface-2 text-muted border-line" },
@@ -200,7 +201,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                   {percent != null && score && (
                     <p className="mt-4 text-xs text-muted">
                       Last score: {score.correct}/{score.total} ({percent}%) ·{" "}
-                      {new Date(score.attemptedAt).toLocaleDateString(undefined, {
+                      {new Date(score.attemptedAt).toLocaleDateString(LOCALE, {
                         month: "short",
                         day: "numeric",
                       })}

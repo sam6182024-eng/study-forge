@@ -15,6 +15,7 @@ import { ExportButtons } from "./ExportButtons";
 import { FormattedText } from "./FormattedText";
 import { AskPanel, useAsk, type AskOptions } from "./AskPanel";
 import type { QuizQuestion, SummarySection } from "@/lib/schema";
+import { LOCALE } from "@/lib/locale";
 
 const TABS = [
   { id: "summary", label: "Summary", short: "Summary", icon: BookOpen },
@@ -74,9 +75,13 @@ export function Workspace({ saved, initialTab = "summary" }: { saved: SavedKit; 
           <div className="min-w-0 flex-1 basis-64">
             <p className="truncate text-xs text-muted">
               From {saved.sourceNames.join(", ")} ·{" "}
-              {new Date(saved.createdAt).toLocaleString(undefined, {
-                dateStyle: "medium",
-                timeStyle: "short",
+              {new Date(saved.createdAt).toLocaleString(LOCALE, {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: true,
               })}
               {percent != null && <span className="tabular-nums"> · Last exam {percent}%</span>}
               {exam && (

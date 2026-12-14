@@ -22,6 +22,7 @@ import {
   localDay,
 } from "./srs";
 import { examHistory, examKey, masteryStatus, quizPercent, type KitExam, type SavedKit } from "./store";
+import { LOCALE } from "./locale";
 
 export const MAX_EXAM_NAME_CHARS = 60;
 /** How far ahead a test can be planned. */
@@ -199,7 +200,7 @@ export function withExamDues(history: SavedKit[], today: string): SavedKit[] {
 /** "Thu 15 Jan" for a local date. */
 export function shortDate(day: string) {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return new Date(y, m - 1, d).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
 }
 
 /** "today", "tomorrow", "in 12 days" */

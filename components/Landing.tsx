@@ -28,6 +28,7 @@ import { SummaryTab } from "./SummaryTab";
 import { FlipCard } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
 import { FormattedText } from "./FormattedText";
+import { LOCALE } from "@/lib/locale";
 
 /*
  * The first-visit home page around the upload card. Every claim here must stay true of the
@@ -502,7 +503,7 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode }[] {
     },
     {
       q: "What file types are supported?",
-      a: `PDFs (including lecture slides saved as a PDF) and photos in PNG, JPG or WEBP. Each kit can use up to ${MAX_FILES} files and ${MAX_PAGES} pages, with files up to ${MB(MAX_FILE_BYTES)} each. You can also paste up to ${MAX_PASTE_CHARS.toLocaleString("en")} characters of text. PowerPoint and Word files need to be saved as a PDF first.`,
+      a: `PDFs (including lecture slides saved as a PDF) and photos in PNG, JPG or WEBP. Each kit can use up to ${MAX_FILES} files and ${MAX_PAGES} pages, with files up to ${MB(MAX_FILE_BYTES)} each. You can also paste up to ${MAX_PASTE_CHARS.toLocaleString(LOCALE)} characters of text. PowerPoint and Word files need to be saved as a PDF first.`,
     },
     {
       q: "Can I upload handwritten notes?",

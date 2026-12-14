@@ -24,6 +24,7 @@ import { FormattedText } from "./FormattedText";
 import { ImportButton } from "./ImportButton";
 import { AccountButton } from "./Account";
 import { ModalDialog, dangerButton, quietButton } from "./ModalDialog";
+import { LOCALE } from "@/lib/locale";
 
 /** " (3 due)" after the card count, or nothing. */
 function dueLabel(count: number) {
@@ -177,7 +178,7 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
                       >
                         <div className="truncate text-sm font-medium"><FormattedText text={item.kit.title} /></div>
                         <div className="truncate text-xs text-muted">
-                          {new Date(item.createdAt).toLocaleDateString(undefined, {
+                          {new Date(item.createdAt).toLocaleDateString(LOCALE, {
                             month: "short",
                             day: "numeric",
                           })}{" "}
