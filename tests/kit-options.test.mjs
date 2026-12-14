@@ -46,11 +46,11 @@ test("styles are known ones only, each once, in a fixed order", () => {
   assert.deepEqual(cleanStyles([]), []);
 });
 
-test("kits made the usual way keep their existing cache keys", () => {
+test("kits made the usual way get the plain cache keys of the current version (v3: answers checked)", () => {
   const sha = (s) => createHash("sha256").update(s).digest("hex");
-  assert.equal(textCacheKey(NOTES, "standard"), sha(`v2|text|standard|${normaliseText(NOTES)}`));
+  assert.equal(textCacheKey(NOTES, "standard"), sha(`v3|text|standard|${normaliseText(NOTES)}`));
   assert.equal(textCacheKey(NOTES, "standard", { styles: [], focus: "" }), textCacheKey(NOTES, "standard"));
-  assert.equal(filesCacheKey(["b", "a"], "cram"), sha("v2|files|cram|a,b"));
+  assert.equal(filesCacheKey(["b", "a"], "cram"), sha("v3|files|cram|a,b"));
 });
 
 test("a style or focus gets its own cache entry, ignoring case and spacing in the focus", () => {

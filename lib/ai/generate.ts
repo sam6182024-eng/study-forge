@@ -99,6 +99,18 @@ export function geminiProviders(
 }
 
 /**
+ * The models that double-check a kit's answers (see verify.ts), in order: first the other Gemini
+ * model from the one that wrote the kit, so the second opinion is independent and spends separate
+ * capacity; then the remaining one, for when the first is overloaded.
+ */
+export function checkerModels(apiKey: string, madeBy: string): LanguageModel[] {
+  const google = createGoogleGenerativeAI({ apiKey });
+  const ids = [...new Set([GEMINI_MODEL, GEMINI_BACKUP_MODEL])];
+  ids.sort((a, b) => Number(a === madeBy) - Number(b === madeBy));
+  return ids.map((id) => google(id));
+}
+
+/**
  * Providers for a text kit, fastest first. With the visitor's own Gemini key
  * (offered after repeated rate limits) only that key is used.
  */
@@ -199,6 +211,8 @@ export type GenerateHooks = {
   signal?: AbortSignal;
   /** An attempt on `model` failed after `seconds` (not counting a browser that went away). */
   onAttemptFailed?: (model: string, seconds: number) => void;
+  /** The kit is written and its answers are being double-checked (see verify.ts). */
+  onChecking?: (kit: StudyKit) => void;
 };
 
 /** One streamed attempt on one provider. Throws on any failure. */

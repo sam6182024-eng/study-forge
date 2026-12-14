@@ -44,7 +44,9 @@ import { limitKey } from "@/lib/limit-key";
 import { countEvent, countModel } from "@/lib/stats";
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
 import { filesPrompt, instructionsFor, textPrompt } from "@/lib/ai/prompt";
+import { checkKit } from "@/lib/ai/verify";
 import {
+  checkerModels,
   ClientGoneError,
   generateKitWith,
   geminiProviders,
@@ -208,8 +210,11 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
   let refund: (() => Promise<void>) | undefined;
   let hash: string;
   let providers: ReturnType<typeof textProviders>;
+  let userKey: string | null = null;
+  // A kit whose answers couldn't be double-checked is delivered, but not cached for others.
+  let checked = true;
   try {
-    const userKey = userKeyFrom(request);
+    userKey = userKeyFrom(request);
 
     // Same notes at the same detail level: answer from the cache at zero cost
     // (and without counting against the hourly allowance).
@@ -248,11 +253,21 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
       );
       console.info(`[generate-study-kit] text kit from ${provider} (${model})`);
       void countModel(model, { made: true });
-      return kit;
+      // A second Gemini model double-checks every answer (see lib/ai/verify.ts).
+      const checkKey = userKey ?? process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+      if (!checkKey) return kit;
+      hooks.onChecking?.(kit);
+      const result = await checkKit(kit, {
+        models: checkerModels(checkKey, model),
+        source: [{ type: "text", text: input.text }],
+        signal: request.signal,
+      });
+      checked = result.checked;
+      return result.kit;
     },
     async (outcome) => {
       // Only kits actually delivered count against the visitor's allowance.
-      if (outcome.ok) await setCachedKit(hash, outcome.kit);
+      if (outcome.ok && checked) await setCachedKit(hash, outcome.kit);
       else await refund?.();
     },
   );
@@ -282,6 +297,9 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
   let activeKey: string;
   let hash: string | null;
   let messages: ModelMessage[];
+  let fileParts: FilePart[];
+  // A kit whose answers couldn't be double-checked is delivered, but not cached for others.
+  let checked = true;
 
   try {
     const resolved = resolveApiKey(request);
@@ -334,7 +352,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     }
 
     // Files API URLs are passed to Gemini by reference; the SDK doesn't download them.
-    const fileParts: FilePart[] = uploaded.map((file, i) => ({
+    fileParts = uploaded.map((file, i) => ({
       type: "file",
       data: new URL(file.uri),
       mediaType: file.mimeType,
@@ -379,11 +397,20 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
       );
       console.info(`[generate-study-kit] file kit from gemini (${model})`);
       void countModel(model, { made: true });
-      return kit;
+      // A second Gemini model double-checks every answer against the same files, which are
+      // still with Google until `finish` below removes them.
+      hooks.onChecking?.(kit);
+      const result = await checkKit(kit, {
+        models: checkerModels(activeKey, model),
+        source: fileParts,
+        signal: request.signal,
+      });
+      checked = result.checked;
+      return result.kit;
     },
     async (outcome) => {
       if (outcome.ok) {
-        if (hash) await setCachedKit(hash, outcome.kit);
+        if (hash && checked) await setCachedKit(hash, outcome.kit);
         await removeFiles();
       } else {
         await refund?.();
@@ -560,6 +587,17 @@ async function streamedKit(
       lastPreview = "";
     },
     onAttemptFailed: (model, seconds) => void countModel(model, { failedAfter: seconds }),
+    onChecking: (kit) => {
+      // The kit is written; say so while its answers are checked.
+      clearTimeout(timer);
+      timer = undefined;
+      pending = undefined;
+      const preview = { ...previewFromPartial(kit, detailLevel), phase: "checking" as const };
+      lastPreview = JSON.stringify(preview);
+      lastSentAt = Date.now();
+      write({ type: "preview", preview });
+      markStarted();
+    },
   };
 
   const job: Promise<Outcome> = produce(hooks).then(

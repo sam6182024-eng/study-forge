@@ -11,7 +11,8 @@ import {
   type KitStyle,
   type UploadedFileRef,
 } from "@/lib/schema";
-import { quizPercent, readHistory, saveKit, useHistory } from "@/lib/store";
+import { exportKitJson } from "@/lib/export";
+import { KitLimitError, MAX_HISTORY, onStorageFull, quizPercent, readHistory, saveKit, useHistory } from "@/lib/store";
 import { LAUNCH_PARAMS, readLaunchParams } from "@/lib/launch-params";
 import { useReminderSync } from "@/lib/reminders";
 import { requestSignInPrompt } from "@/lib/sign-in-prompt";
@@ -249,7 +250,17 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
       // The server deleted any uploaded files after generating.
       kept.current = null;
       autoRetries.current = 0;
-      const entry = saveKit(result.kit, names);
+      let entry: ReturnType<typeof saveKit>;
+      try {
+        entry = saveKit(result.kit, names);
+      } catch (saveError) {
+        // No room to keep it: hand the student the kit as a file rather than lose it.
+        exportKitJson(result.kit);
+        setError(
+          `${saveError instanceof Error ? saveError.message : "Couldn't save the kit in this browser."} Your new kit was downloaded as a file, so it isn't lost: add it back with Import JSON kit.`,
+        );
+        return;
+      }
       showToast("Your study kit is ready. It's saved in this browser, under History.");
       // A second kit is when signing in (to keep them all on every device) starts to matter.
       // The sample kit doesn't count: this is the student's second kit of their own.
@@ -308,6 +319,8 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
   /** Fresh start from the Generate button. */
   function generate() {
     if (inputProblem(mode, files, text) !== null || busy) return;
+    // At the kit limit, say so now rather than after spending a kit on it.
+    if (readHistory().length >= MAX_HISTORY) return setError(new KitLimitError().message);
     autoRetries.current = 0;
     dropUploads();
     void attempt();
@@ -330,7 +343,11 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
   function trySample() {
     // Read storage directly: on a ?sample launch this runs before `history` has loaded.
     const existing = readHistory().find((k) => k.sourceNames[0] === SAMPLE_SOURCE);
-    showKit(existing ? existing.id : saveKit(SAMPLE_KIT, [SAMPLE_SOURCE]).id);
+    try {
+      showKit(existing ? existing.id : saveKit(SAMPLE_KIT, [SAMPLE_SOURCE]).id);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Couldn't open the sample kit.", "bad");
+    }
   }
 
   /** The "Create" buttons outside the upload card: bring the card into view and point at it. */
@@ -380,6 +397,18 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
     document.querySelectorAll("[data-cta]").forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [firstVisit]);
+
+  // Progress that couldn't be saved (the browser is out of room) is never silent.
+  useEffect(
+    () =>
+      onStorageFull(() =>
+        showToast(
+          "Your browser has no room left for StudyForge, so your latest change wasn't saved. Delete a few kits you no longer need in History.",
+          "bad",
+        ),
+      ),
+    [],
+  );
 
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   useEffect(() => initFake429FromUrl(), []);

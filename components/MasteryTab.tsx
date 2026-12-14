@@ -15,6 +15,7 @@ import { MiniQuiz, type MiniQuizItem } from "./MiniQuiz";
 import { Paragraphs } from "./Paragraphs";
 import { FormattedText } from "./FormattedText";
 import { LOCALE } from "@/lib/locale";
+import { noteStudied } from "@/lib/sign-in-prompt";
 
 const STATUS: Record<MasteryStatus, { label: string; className: string; bar: string }> = {
   unattempted: { label: "Not started", className: "bg-surface-2 text-muted border-line", bar: "bg-surface-2" },
@@ -131,7 +132,10 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
             key={drill.run}
             items={drill.items}
             showPointLabels
-            onComplete={(results) => recordMastery(saved.id, results)}
+            onComplete={(results) => {
+              recordMastery(saved.id, results);
+              noteStudied([saved.id]);
+            }}
             onClose={() => setDrill(null)}
           />
         </div>
@@ -225,7 +229,10 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                       <MiniQuiz
                         key={practising.run}
                         items={itemsFor([lp])}
-                        onComplete={(results) => recordMastery(saved.id, results)}
+                        onComplete={(results) => {
+                          recordMastery(saved.id, results);
+                          noteStudied([saved.id]);
+                        }}
                         onClose={() => setPractising(null)}
                         resultActions={
                           <button

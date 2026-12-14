@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Layers, ListChecks, LoaderCircle, Target } from "lucide-react";
+import { BookOpen, Layers, ListChecks, LoaderCircle, ShieldCheck, Target } from "lucide-react";
 import type { KitPreview } from "@/lib/kit-preview";
 import { SummaryTab } from "./SummaryTab";
 import { FormattedText } from "./FormattedText";
@@ -38,8 +38,13 @@ function Part({
 /** The kit while it's still being written: the summary fills in live, then practice items are counted. */
 export function KitDraft({ preview }: { preview: KitPreview }) {
   const { title, summary, phase, counts } = preview;
-  const practice = phase === "practice";
-  const status = practice ? "Summary done. Writing flashcards and exam questions..." : "Writing your summary...";
+  const checking = phase === "checking";
+  const practice = phase === "practice" || checking;
+  const status = checking
+    ? "Checking every answer against your notes..."
+    : practice
+      ? "Summary done. Writing flashcards and exam questions..."
+      : "Writing your summary...";
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   return (
@@ -66,8 +71,9 @@ export function KitDraft({ preview }: { preview: KitPreview }) {
           <Part
             icon={Target}
             label={counts.learningPoints ? plural(counts.learningPoints, "mastery point") : "Mastery points"}
-            state={counts.learningPoints ? "writing" : "waiting"}
+            state={checking ? "done" : counts.learningPoints ? "writing" : "waiting"}
           />
+          <Part icon={ShieldCheck} label="Answer check" state={checking ? "writing" : "waiting"} />
         </div>
       </div>
       <div className="p-5 sm:p-7">

@@ -114,7 +114,39 @@ const STARTED_KEY = "studyforge:started";
 /** Kits deleted on this device that an account still has to hear about: id -> when. */
 const DELETED_KEY = "studyforge:deleted";
 const MAX_DELETED = 200;
-const MAX_HISTORY = 30;
+/**
+ * The most kits this browser keeps, the same as an account holds (MAX_ACCOUNT_KITS). At the limit
+ * a new kit is refused with a message (KitLimitError); old kits are never deleted to make room.
+ */
+export const MAX_HISTORY = 100;
+
+/** Saving a kit would go past MAX_HISTORY. */
+export class KitLimitError extends Error {
+  override name = "KitLimitError";
+  constructor() {
+    super(
+      `You have ${MAX_HISTORY} saved kits, the most StudyForge can keep. Delete a kit you no longer need in History, then try again.`,
+    );
+  }
+}
+
+/** The browser has no room left for StudyForge's data, so a change wasn't saved. */
+export class StorageFullError extends Error {
+  override name = "StorageFullError";
+  constructor() {
+    super("Your browser has no room left to save StudyForge's kits. Delete a few kits you no longer need in History, then try again.");
+  }
+}
+
+const storageFullListeners = new Set<() => void>();
+
+/** Calls `listener` whenever a change couldn't be saved because storage is full. */
+export function onStorageFull(listener: () => void) {
+  storageFullListeners.add(listener);
+  return () => {
+    storageFullListeners.delete(listener);
+  };
+}
 
 /* ---------------- generic localStorage-backed store ---------------- */
 
@@ -168,33 +200,39 @@ export function readHistory(): SavedKit[] {
  * Saves the kit list. Kits that are new or changed (a different object from what was read)
  * get updatedAt = now, which is how sync tells which copy is newer. Sync itself writes with
  * stamp: false, so merged kits keep their times.
+ *
+ * Returns false if the browser had no room: then nothing changes (no kit is ever dropped to make
+ * room, which used to delete the oldest kits silently) and onStorageFull listeners hear about it.
  */
-function writeHistory(next: SavedKit[], { stamp = true } = {}) {
+function writeHistory(next: SavedKit[], { stamp = true } = {}): boolean {
   if (stamp) {
     const before = new Set(readHistory());
     const now = Date.now();
     next = next.map((k) => (before.has(k) ? k : { ...k, updatedAt: now }));
   }
-  let list = next.slice(0, MAX_HISTORY);
-  // If storage is full, drop the oldest kits until it fits.
-  while (list.length > 0) {
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-      break;
-    } catch {
-      list = list.slice(0, -1);
-    }
+  try {
+    if (next.length === 0) localStorage.removeItem(HISTORY_KEY);
+    else localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    storageFullListeners.forEach((l) => l());
+    return false;
   }
-  if (list.length === 0) localStorage.removeItem(HISTORY_KEY);
   emit();
+  return true;
 }
 
 export function useHistory() {
   return useSyncExternalStore(subscribe, readHistory, () => EMPTY);
 }
 
+/**
+ * Adds a kit to this browser. Throws KitLimitError at MAX_HISTORY kits, or StorageFullError if
+ * the browser has no room; nothing already saved is touched either way.
+ */
 export function saveKit(kit: StudyKit, sourceNames: string[]): SavedKit {
-  if (!sourceNames.includes(SAMPLE_SOURCE)) noteUse();
+  const history = readHistory();
+  if (history.length >= MAX_HISTORY) throw new KitLimitError();
+  const own = !sourceNames.includes(SAMPLE_SOURCE);
   const entry: SavedKit = {
     id: crypto.randomUUID(),
     createdAt: Date.now(),
@@ -202,8 +240,27 @@ export function saveKit(kit: StudyKit, sourceNames: string[]): SavedKit {
     kit,
     review: [],
   };
-  writeHistory([entry, ...readHistory()]);
+  if (!writeHistory([entry, ...history])) throw new StorageFullError();
+  if (own) {
+    noteUse();
+    // Ask the browser not to clear StudyForge's storage when space runs low (best effort).
+    requestPersistentStorage();
+  }
   return entry;
+}
+
+let persistenceRequested = false;
+
+/**
+ * Asks once per visit for persistent storage, so the browser won't clear the kits to free space.
+ * Chrome and Edge decide quietly; Firefox may ask the student. Never throws.
+ */
+function requestPersistentStorage() {
+  if (persistenceRequested) return;
+  persistenceRequested = true;
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch {}
 }
 
 export function deleteKit(id: string) {

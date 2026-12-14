@@ -8,8 +8,8 @@ import type { DetailLevel, Summary } from "./schema";
 export type KitPreview = {
   title: string;
   summary: Summary;
-  /** "summary" while the summary is being written, then "practice". */
-  phase: "summary" | "practice";
+  /** "summary" while the summary is being written, then "practice", then "checking" while the answers are double-checked. */
+  phase: "summary" | "practice" | "checking";
   counts: { flashcards: number; quiz: number; learningPoints: number };
 };
 

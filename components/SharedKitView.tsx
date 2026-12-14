@@ -11,6 +11,7 @@ import { BrowseDeck } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
 import { FormattedText } from "./FormattedText";
 import { BoardQr } from "./ShareButton";
+import { showToast } from "./Toast";
 
 const TABS = [
   { id: "summary", label: "Summary", icon: BookOpen },
@@ -45,9 +46,13 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
   const [board, setBoard] = useState(false);
 
   function saveCopy() {
-    const entry = saveKit(kit, ["Shared kit"]);
-    setSaved(true);
-    router.push(`/?open=${encodeURIComponent(entry.id)}`);
+    try {
+      const entry = saveKit(kit, ["Shared kit"]);
+      setSaved(true);
+      router.push(`/?open=${encodeURIComponent(entry.id)}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Couldn't save the kit.", "bad");
+    }
   }
 
   return (

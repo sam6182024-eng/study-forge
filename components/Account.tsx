@@ -36,7 +36,13 @@ import {
   useSyncStatus,
   type SyncStatus,
 } from "@/lib/cloud-sync";
-import { dismissPrompt, onSignInPrompt, promptDismissed } from "@/lib/sign-in-prompt";
+import {
+  dismissPrompt,
+  onSignInPrompt,
+  promptDismissed,
+  safariMayClearData,
+  type PromptReason,
+} from "@/lib/sign-in-prompt";
 import { forgetLocalKits, type SavedKit } from "@/lib/store";
 import { dangerButton, ModalDialog, primaryButton, quietButton } from "./ModalDialog";
 
@@ -346,19 +352,19 @@ function SignInDialog({ open, onClose }: { open: boolean; onClose: () => void })
  */
 export function SignInPrompt({ enabled }: { enabled: boolean }) {
   const account = useAccount();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<PromptReason | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
-    return onSignInPrompt(() => {
-      if (!currentAccount() && !promptDismissed()) setOpen(true);
+    return onSignInPrompt((reason) => {
+      if (!currentAccount() && !promptDismissed()) setOpen(reason);
     });
   }, [enabled]);
 
   const close = () => {
     dismissPrompt();
-    setOpen(false);
+    setOpen(null);
   };
 
   if (!enabled || account) return null;
@@ -369,10 +375,21 @@ export function SignInPrompt({ enabled }: { enabled: boolean }) {
           aria-labelledby="sign-in-prompt-title"
           className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-xl border border-line bg-surface p-3 pl-4 shadow-lg sm:right-4 sm:left-auto sm:mx-0 print:hidden"
         >
-          <p id="sign-in-prompt-title" className="min-w-0 flex-1 text-sm">
-            <span className="font-medium">Keep your kits on every device.</span>{" "}
-            <span className="text-muted">Sign in, it&apos;s optional.</span>
-          </p>
+          {open === "reminders" ? (
+            <p id="sign-in-prompt-title" className="min-w-0 flex-1 text-sm">
+              <span className="font-medium">Keep your kits on every device.</span>{" "}
+              <span className="text-muted">Sign in, it&apos;s optional.</span>
+            </p>
+          ) : (
+            <p id="sign-in-prompt-title" className="min-w-0 flex-1 text-sm">
+              <span className="font-medium">Your kits and progress are saved only in this browser.</span>{" "}
+              <span className="text-muted">
+                {safariMayClearData()
+                  ? "Safari deletes them if you don't visit for a week. Sign in to back them up, free, or add StudyForge to your Home Screen."
+                  : "Clearing browser data or switching device loses them. Sign in to back them up, free."}
+              </span>
+            </p>
+          )}
           <button
             type="button"
             onClick={() => {

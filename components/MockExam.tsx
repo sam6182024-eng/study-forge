@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { ArrowLeft } from "lucide-react";
 import { recordQuizResults, removeQuestion, resolveMissed } from "@/lib/store";
+import { noteStudied } from "@/lib/sign-in-prompt";
 import { mockQuestions, MOCK_SIZES, pickBalanced, resultsByKit, splitMockId, type MockQuestion } from "@/lib/mock-exam";
 import { shortDate, untilText, type ExamGroup } from "@/lib/exam-plan";
 import { daysBetween, useToday } from "@/lib/srs";
@@ -24,7 +25,11 @@ function idsByKit(ids: string[]) {
 
 /** Saves a mock exam with the kits it came from, as if each part were taken on its own. */
 const MOCK_RECORD: ExamRecord = {
-  result: (final, answers) => recordQuizResults(resultsByKit(final.map(asMock), answers)),
+  result: (final, answers) => {
+    const parts = resultsByKit(final.map(asMock), answers);
+    recordQuizResults(parts);
+    noteStudied(parts.map((p) => p.kitId));
+  },
   retake: (attemptedIds, stillMissedIds) => {
     const still = idsByKit(stillMissedIds);
     for (const [kitId, attempted] of idsByKit(attemptedIds)) resolveMissed(kitId, attempted, still.get(kitId) ?? []);

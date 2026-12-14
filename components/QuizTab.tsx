@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
 import { recordQuizResult, removeQuestion, resolveMissed, type ExamAttempt } from "@/lib/store";
+import { noteStudied } from "@/lib/sign-in-prompt";
 import { topicScores, type WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
 import { ReportProblem } from "./ReportProblem";
@@ -42,6 +43,7 @@ function kitRecord(kitId: string): ExamRecord {
         missedIds,
         topics: topicScores(final, answers),
       });
+      noteStudied([kitId]);
     },
     retake: (attemptedIds, stillMissedIds) => resolveMissed(kitId, attemptedIds, stillMissedIds),
     remove: (questionId) => removeQuestion(kitId, questionId),

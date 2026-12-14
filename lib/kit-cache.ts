@@ -18,7 +18,8 @@ import {
 } from "./schema";
 
 /** Bump when the kit format or prompt changes, so old cached kits aren't served. */
-const CACHE_VERSION = "v2";
+// v3: kits are cached after their answers are double-checked (lib/ai/verify.ts); older ones weren't.
+const CACHE_VERSION = "v3";
 const KEY_PREFIX = "studyforge:kitcache";
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 const MAX_MEMORY_ENTRIES = 100;
