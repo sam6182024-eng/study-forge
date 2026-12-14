@@ -439,7 +439,7 @@ export function BrowseDeck({
 
 /* ---------------- shared pieces ---------------- */
 
-function FlipCard({
+export function FlipCard({
   card,
   flipped,
   onFlip,

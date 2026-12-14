@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, CalendarCheck, FlaskConical, Gift, KeyRound, PenLine, X } from "lucide-react";
+import { KeyRound, X } from "lucide-react";
 import {
   cleanFocus,
   MAX_PAGES,
@@ -34,9 +34,10 @@ import { Header } from "./Header";
 import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
 import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
+import { HeroCopy, LandingSections } from "./Landing";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
 import { FeedbackButton } from "./FeedbackDialog";
-import { SiteLinks } from "./InfoPage";
+import { SiteFooter } from "./InfoPage";
 import { InstallButton, OfflineBanner } from "./AppShell";
 import { TodayPanel } from "./TodayPanel";
 import { MockExam } from "./MockExam";
@@ -116,8 +117,11 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
   return { kind: "files", files: prepared, names, pages: Math.min(MAX_PAGES, pages) };
 }
 
-/** `accounts`: whether Google sign-in is set up on the server (decided when the page is built). */
-export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
+/**
+ * `accounts`: whether Google sign-in is set up on the server (decided when the page is built).
+ * `kitsPerHour`: the hourly kit allowance, quoted in the FAQ.
+ */
+export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: boolean; kitsPerHour?: number }) {
   const history = useHistory();
   // Flashcard reminders, when on, follow the due cards as the student studies.
   useReminderSync(history);
@@ -156,6 +160,9 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
   const mockGroup = mockKey ? (examGroups(history).find((g) => g.key === mockKey) ?? null) : null;
   const busy = isLoading || retryWait !== null;
   const landing = !active && !busy && !fallback;
+  // Until a student has made a kit of their own (the sample doesn't count), home is the
+  // first-visit page: what StudyForge is, around the upload card.
+  const firstVisit = landing && !mockGroup && !history.some((k) => !k.sourceNames.includes(SAMPLE_SOURCE));
   const secondsLeft = retryWait ? Math.max(0, Math.ceil((retryWait.deadline - now) / 1000)) : 0;
 
   /** Gives up the kept uploads and asks the server to delete them from Google. */
@@ -172,8 +179,9 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
     setError(null);
     setPreview(null);
     setIsLoading(true);
-    // On phones the form is hidden while generating, so bring the progress into view.
-    if (window.matchMedia("(max-width: 1023px)").matches) window.scrollTo({ top: 0 });
+    // The progress shows at the top: on phones the form is hidden while generating, and the
+    // first-visit page gives way to the studio layout, so bring it into view.
+    window.scrollTo({ top: 0 });
     const userKey = getUserKey();
     // Uploads made with a different key live in another Google project.
     if (kept.current && kept.current.userKey !== userKey) dropUploads();
@@ -292,7 +300,7 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
     dropUploads();
     if (!quiet) {
       setError(
-        `Generation cancelled. Your ${mode === "text" ? "text is" : "files are"} still here; press Generate to try again.`,
+        `Stopped. Your ${mode === "text" ? "text is" : "files are"} still here, so you can try again whenever you like.`,
       );
     }
   }
@@ -302,6 +310,18 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
     // Read storage directly: on a ?sample launch this runs before `history` has loaded.
     const existing = readHistory().find((k) => k.sourceNames[0] === SAMPLE_SOURCE);
     showKit(existing ? existing.id : saveKit(SAMPLE_KIT, [SAMPLE_SOURCE]).id);
+  }
+
+  /** The "Create" buttons outside the upload card: bring the card into view and point at it. */
+  function focusCreate() {
+    const card = document.getElementById("create");
+    if (!card) return;
+    // Smooth unless the student prefers reduced motion (see html in globals.css).
+    card.scrollIntoView({ block: "start" });
+    card.classList.remove("call-out");
+    void card.offsetWidth; // restart the animation
+    card.classList.add("call-out");
+    card.querySelector<HTMLElement>("[data-create-focus]")?.focus({ preventScroll: true });
   }
 
   /** Opening another kit while a retry is pending or the key panel is up ends that generation. */
@@ -316,6 +336,13 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
 
   // Dev-only fake 429 (see lib/dev-fake-429.ts).
   useEffect(() => initFake429FromUrl(), []);
+
+  // A returning student's page was hidden before first paint (see app/layout.tsx) until their
+  // kits are read. By the next frame the saved kits are on screen, so show the page.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => document.documentElement.removeAttribute("data-kits"));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // Launch links: ?open=<id> from a shared kit, ?review=<id> from a flashcard reminder, ?sample
   // from the app shortcut, and text shared to the installed app (see lib/launch-params.ts).
@@ -390,254 +417,188 @@ export function StudyStudio({ accounts = false }: { accounts?: boolean }) {
     return () => clearInterval(id);
   }, [retryWait]);
 
+  const inputCard = (
+    <InputCard
+      mode={mode}
+      onModeChange={setMode}
+      files={files}
+      onFilesChange={(next) => {
+        // Kept uploads no longer match the chosen files or pages.
+        const changed =
+          next.length !== files.length ||
+          next.some((f, i) => f.id !== files[i]?.id || f.from !== files[i].from || f.to !== files[i].to);
+        if (changed) dropUploads();
+        setFiles(next);
+      }}
+      text={text}
+      onTextChange={setText}
+      detail={detail}
+      onDetailChange={setDetail}
+      styles={styles}
+      onStylesChange={setStyles}
+      focus={focus}
+      onFocusChange={setFocus}
+      onGenerate={generate}
+      loading={busy}
+      loadingMessage={
+        retryWait ? `Retrying in ${secondsLeft}s...` : preview ? "Writing your study kit..." : loadingMessage
+      }
+      error={error}
+    />
+  );
+
+  const ownKeyNote = hasUserKey && (
+    <p className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted">
+      <KeyRound className="size-3.5 shrink-0 text-accent" />
+      <span className="flex-1">Using your own Gemini key (this tab only)</span>
+      <button
+        onClick={() => {
+          // Kept uploads belong to this key's Google project.
+          dropUploads();
+          setUserKey(null);
+        }}
+        disabled={busy}
+        aria-label="Stop using your own key"
+        className="grid size-8 place-items-center rounded-lg transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
+      >
+        <X className="size-3.5" />
+      </button>
+    </p>
+  );
+
   return (
     <>
       <Header
         activeId={activeId}
         onSelect={showKit}
         onNew={() => showKit(null)}
+        onCreate={focusCreate}
+        firstVisit={firstVisit}
         importDisabled={busy}
         accounts={accounts}
       />
       <OfflineBanner />
       <AccountSession enabled={accounts} history={history} />
       <SignInPrompt enabled={accounts} />
-      {landing && <Hero onTrySample={trySample} />}
-      <main
-        className={`mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-4 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start ${
-          landing ? "pt-2 pb-6" : "py-6"
-        } print:block print:max-w-none print:p-0`}
-      >
-        {/* On phones the form would push the kit below the fold: show it only on the home screen. */}
-        <aside className={`lg:sticky lg:top-22 print:hidden ${landing ? "" : "max-lg:hidden"}`}>
-          <InputCard
-            mode={mode}
-            onModeChange={setMode}
-            files={files}
-            onFilesChange={(next) => {
-              // Kept uploads no longer match the chosen files or pages.
-              const changed =
-                next.length !== files.length ||
-                next.some((f, i) => f.id !== files[i]?.id || f.from !== files[i].from || f.to !== files[i].to);
-              if (changed) dropUploads();
-              setFiles(next);
-            }}
-            text={text}
-            onTextChange={setText}
-            detail={detail}
-            onDetailChange={setDetail}
-            styles={styles}
-            onStylesChange={setStyles}
-            focus={focus}
-            onFocusChange={setFocus}
-            onGenerate={generate}
-            loading={busy}
-            loadingMessage={
-              retryWait ? `Retrying in ${secondsLeft}s...` : preview ? "Writing your study kit..." : loadingMessage
-            }
-            error={error}
-          />
-          {hasUserKey && (
-            <p className="mt-3 flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted">
-              <KeyRound className="size-3.5 shrink-0 text-accent" />
-              <span className="flex-1">Using your own Gemini key (this tab only)</span>
-              <button
-                onClick={() => {
-                  // Kept uploads belong to this key's Google project.
+      {firstVisit ? (
+        <main className="first-visit-only flex-1">
+          <section
+            aria-labelledby="hero-title"
+            className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-10 pb-20 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:items-center lg:gap-16 lg:pt-20 lg:pb-28"
+          >
+            <HeroCopy onCreate={focusCreate} onSample={trySample} />
+            <div className="min-w-0">
+              {inputCard}
+              {ownKeyNote}
+            </div>
+          </section>
+          <LandingSections onCreate={focusCreate} onSample={trySample} kitsPerHour={kitsPerHour} />
+        </main>
+      ) : (
+        <main className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[360px_1fr] lg:items-start print:block print:max-w-none print:p-0">
+          {/* On phones the form would push the kit below the fold: show it only on the home screen. */}
+          <aside className={`lg:sticky lg:top-22 print:hidden ${landing ? "" : "max-lg:hidden"}`}>
+            {inputCard}
+            {ownKeyNote}
+            {history.length > 0 && (
+              <nav aria-labelledby="recent-title" className="mt-4 hidden rounded-2xl border border-line bg-surface p-4 shadow-card lg:block">
+                <h2 id="recent-title" className="px-1 text-xs font-semibold tracking-wider text-muted uppercase">
+                  Recent kits
+                </h2>
+                <ul className="mt-2 space-y-0.5">
+                  {history.slice(0, 6).map((k) => (
+                    <li key={k.id}>
+                      <button
+                        onClick={() => showKit(k.id)}
+                        aria-current={k.id === activeId ? "page" : undefined}
+                        className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition hover:bg-surface-2 ${
+                          k.id === activeId ? "bg-accent-soft font-medium text-ink" : "text-muted"
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1 truncate"><FormattedText text={k.kit.title} /></span>
+                        <DueBadge count={dueCards(k.kit.flashcards, k.srs, today, k.exam?.date).length} />
+                        {quizPercent(k.quizResult) != null && (
+                          <span className="ml-auto shrink-0 text-xs tabular-nums">
+                            {quizPercent(k.quizResult)}%
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </aside>
+
+          {/* Returning students on phones see what's due before the form. */}
+          <div className={`min-w-0 ${landing && history.length > 0 ? "max-lg:order-first" : ""}`}>
+            {retryWait ? (
+              <RateLimitCountdown
+                secondsLeft={secondsLeft}
+                keptLabel={mode === "text" ? "your notes are saved here" : "your files are already uploaded"}
+                totalSeconds={retryWait.totalSeconds}
+                attempt={retryWait.attempt}
+                onRetryNow={() => void attempt()}
+                onCancel={() => cancel()}
+              />
+            ) : fallback ? (
+              <ApiKeyFallback
+                message={fallback.message}
+                reason={fallback.reason}
+                usingOwnKey={hasUserKey}
+                onUseKey={(key) => {
+                  // Kept uploads belong to the old key's project; attempt() would
+                  // also notice the key change, but drop them with the old key now.
+                  dropUploads();
+                  setUserKey(key);
+                  autoRetries.current = 0;
+                  void attempt();
+                }}
+                onTryAgain={() => {
+                  autoRetries.current = 0;
+                  void attempt();
+                }}
+                onUseSharedKey={() => {
                   dropUploads();
                   setUserKey(null);
+                  autoRetries.current = 0;
+                  void attempt();
                 }}
-                disabled={busy}
-                aria-label="Stop using your own key"
-                className="rounded p-0.5 transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
-              >
-                <X className="size-3.5" />
-              </button>
-            </p>
-          )}
-          {history.length > 0 && (
-            <div className="mt-4 hidden rounded-2xl border border-line bg-surface p-4 lg:block">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                Recent kits
-              </h2>
-              <ul className="mt-2 space-y-0.5">
-                {history.slice(0, 6).map((k) => (
-                  <li key={k.id}>
-                    <button
-                      onClick={() => showKit(k.id)}
-                      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition hover:bg-surface-2 ${
-                        k.id === activeId ? "bg-accent-soft text-ink" : "text-muted"
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1 truncate"><FormattedText text={k.kit.title} /></span>
-                      <DueBadge count={dueCards(k.kit.flashcards, k.srs, today, k.exam?.date).length} />
-                      {quizPercent(k.quizResult) != null && (
-                        <span className="ml-auto shrink-0 text-xs tabular-nums">
-                          {quizPercent(k.quizResult)}%
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </aside>
-
-        {/* Returning students on phones see what's due before the form. */}
-        <div className={`min-w-0 ${landing && history.length > 0 ? "max-lg:order-first" : ""}`}>
-          {retryWait ? (
-            <RateLimitCountdown
-              secondsLeft={secondsLeft}
-              keptLabel={mode === "text" ? "your notes are saved here" : "your files are already uploaded"}
-              totalSeconds={retryWait.totalSeconds}
-              attempt={retryWait.attempt}
-              onRetryNow={() => void attempt()}
-              onCancel={() => cancel()}
-            />
-          ) : fallback ? (
-            <ApiKeyFallback
-              message={fallback.message}
-              reason={fallback.reason}
-              usingOwnKey={hasUserKey}
-              onUseKey={(key) => {
-                // Kept uploads belong to the old key's project; attempt() would
-                // also notice the key change, but drop them with the old key now.
-                dropUploads();
-                setUserKey(key);
-                autoRetries.current = 0;
-                void attempt();
-              }}
-              onTryAgain={() => {
-                autoRetries.current = 0;
-                void attempt();
-              }}
-              onUseSharedKey={() => {
-                dropUploads();
-                setUserKey(null);
-                autoRetries.current = 0;
-                void attempt();
-              }}
-              onCancel={() => cancel()}
-              onTrySample={() => {
-                cancel(true);
-                trySample();
-              }}
-            />
-          ) : isLoading && preview ? (
-            <KitDraft preview={preview} />
-          ) : isLoading ? (
-            <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
-          ) : active ? (
-            <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} />
-          ) : mockGroup ? (
-            <MockExam key={mockGroup.key} group={mockGroup} onClose={() => setMockKey(null)} />
-          ) : history.length > 0 ? (
-            <TodayPanel
-              history={history}
-              onOpen={showKit}
-              onMock={(key) => {
-                setMockKey(key);
-                window.scrollTo({ top: 0 });
-              }}
-              onTrySample={trySample}
-            />
-          ) : (
-            <EmptyState onTrySample={trySample} />
-          )}
-        </div>
-      </main>
-      <footer className="mx-auto w-full max-w-7xl px-4 pt-4 pb-2 text-center text-sm text-muted sm:px-6 print:hidden">
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          {/* A div, not a span: the feedback <dialog> can't sit inside phrasing content. */}
-          <div>
-            Got an idea or found a bug? <FeedbackButton />
+                onCancel={() => cancel()}
+                onTrySample={() => {
+                  cancel(true);
+                  trySample();
+                }}
+              />
+            ) : isLoading && preview ? (
+              <KitDraft preview={preview} />
+            ) : isLoading ? (
+              <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
+            ) : active ? (
+              <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} />
+            ) : mockGroup ? (
+              <MockExam key={mockGroup.key} group={mockGroup} onClose={() => setMockKey(null)} />
+            ) : history.length > 0 ? (
+              <TodayPanel
+                history={history}
+                onOpen={showKit}
+                onMock={(key) => {
+                  setMockKey(key);
+                  window.scrollTo({ top: 0 });
+                }}
+                onTrySample={trySample}
+              />
+            ) : null}
           </div>
-          <InstallButton />
+        </main>
+      )}
+      <SiteFooter>
+        {/* A div, not a span: the feedback <dialog> can't sit inside phrasing content. */}
+        <div>
+          Got an idea or found a bug? <FeedbackButton />
         </div>
-      </footer>
-      <SiteLinks />
+        <InstallButton />
+      </SiteFooter>
     </>
-  );
-}
-
-/** Headline and value prop, above the input card on the landing screen. */
-function Hero({ onTrySample }: { onTrySample: () => void }) {
-  return (
-    <section aria-labelledby="hero-title" className="mx-auto w-full max-w-7xl px-4 pt-8 pb-4 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="max-w-2xl">
-          <h1 id="hero-title" className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            Turn your notes into a plan to pass your test
-          </h1>
-          <p className="mt-2 text-base leading-7 text-muted">
-            Upload a PDF, a photo of your notes or pasted text. Get a summary, flashcards and practice
-            exams in about a minute, plus a day-by-day plan up to your test. Free.
-          </p>
-        </div>
-        <button
-          onClick={onTrySample}
-          className="flex items-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm font-medium text-ink transition hover:border-accent"
-        >
-          <FlaskConical className="size-4 text-accent" /> Try Sample Kit
-        </button>
-      </div>
-    </section>
-  );
-}
-
-/**
- * Why StudyForge, for a first visit (returning students see Today's study here). Every reason
- * must stay true of the app: no invented testimonials or claims about other apps.
- */
-function EmptyState({ onTrySample }: { onTrySample: () => void }) {
-  const features = [
-    {
-      icon: CalendarCheck,
-      title: "Ready by test day",
-      text: "Add your test date for a daily plan, a final review and mock exams across all your topics.",
-    },
-    {
-      icon: BookOpen,
-      title: "Made from your notes",
-      text: "Every card and question comes from your slides, PDFs or notes, so you practise what your class covered.",
-    },
-    { icon: PenLine, title: "Handwriting works", text: "Snap a photo of your exercise book and it reads your writing." },
-    {
-      icon: Gift,
-      title: "Free, no sign-up",
-      text: "Kits are saved in your browser. Sign in only if you want them on your other devices.",
-    },
-  ];
-  return (
-    <section
-      aria-labelledby="why-title"
-      className="flex min-h-[26rem] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/50 p-6 text-center sm:p-8"
-    >
-      <h2 id="why-title" className="text-xs font-semibold tracking-wider text-muted uppercase">
-        Why StudyForge
-      </h2>
-      <blockquote className="mt-3 max-w-xl text-xl leading-8 font-semibold tracking-tight text-balance sm:text-2xl sm:leading-9">
-        Making flashcards is easy. Knowing what to study tonight is the hard part.{" "}
-        <span className="block text-accent">StudyForge plans it for you, every day until your test.</span>
-      </blockquote>
-      <div className="mt-6 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
-        {features.map(({ icon: Icon, title, text }) => (
-          <div key={title} className="rounded-xl border border-line bg-surface p-4 text-left">
-            <span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent">
-              <Icon className="size-4" />
-            </span>
-            <p className="mt-3 text-sm font-medium">{title}</p>
-            <p className="mt-1 text-xs leading-5 text-muted">{text}</p>
-          </div>
-        ))}
-      </div>
-      <button
-        onClick={onTrySample}
-        className="mt-4 px-2 py-2.5 text-sm text-accent underline underline-offset-4 hover:opacity-80"
-      >
-        Not ready to upload? Explore the sample kit
-      </button>
-    </section>
   );
 }

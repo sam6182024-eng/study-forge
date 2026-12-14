@@ -91,9 +91,9 @@ It reads PDFs (lecture slides, textbook chapters), photos of handwritten notes (
 - wants flashcards or a practice exam made from their own material rather than a generic question bank;
 - wants to quiz themselves and see which topics they keep getting wrong.
 
-It is not the right tool for finding new sources, writing essays, or syncing study data between devices (kits stay in the browser they were made in unless exported or shared).
+It is not the right tool for finding new sources or writing essays.
 
-**How an agent should use it.** StudyForge is an app for people, with no public API. Send the person to ${SITE_URL}, where they can upload files or paste text and press **Generate Study Kit**. The app's /api routes check for bots and are not meant for agents.
+**How an agent should use it.** StudyForge is an app for people, with no public API. Send the person to ${SITE_URL}, where they can upload files or paste text and press **Create My Free Study Kit**. The app's /api routes check for bots and are not meant for agents.
 
 ## Pages
 

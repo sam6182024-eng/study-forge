@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
   CircleAlert,
   ClipboardType,
   CloudUpload,
   FileText,
   LoaderCircle,
-  Sparkles,
+  Plus,
+  RotateCcw,
   X,
 } from "lucide-react";
 import {
@@ -37,6 +40,9 @@ export type InputMode = "file" | "text";
 
 /** Minimum pasted text the API accepts. */
 export const MIN_TEXT_CHARS = 80;
+
+/** The main call to action, the same wherever it appears. */
+export const CREATE_LABEL = "Create My Free Study Kit";
 
 const isPdf = (f: PendingFile) => f.file.type === "application/pdf";
 
@@ -94,23 +100,25 @@ type Props = {
 };
 
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp," + ACCEPTED_MIME_TYPES.join(",");
+const FORMATS = ["PDF", "JPG", "PNG", "WEBP"];
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, "")} MB`;
 }
 
 const MODES: { id: InputMode; label: string; icon: typeof CloudUpload }[] = [
-  { id: "file", label: "Upload File", icon: CloudUpload },
-  { id: "text", label: "Paste Text", icon: ClipboardType },
+  { id: "file", label: "Upload files", icon: CloudUpload },
+  { id: "text", label: "Paste text", icon: ClipboardType },
 ];
 
 const DETAILS: { id: DetailLevel; label: string; hint: string }[] = [
-  { id: "cram", label: "Cram", hint: "Quick" },
-  { id: "standard", label: "Standard", hint: "Detailed" },
+  { id: "cram", label: "Cram", hint: "Quick review" },
+  { id: "standard", label: "Standard", hint: "In detail" },
 ];
 
+/** The upload card: files or pasted text, a few options, and the Create button. Its id is the "Create" buttons' target. */
 export function InputCard({
   mode,
   onModeChange,
@@ -130,8 +138,11 @@ export function InputCard({
   error,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Create was pressed before the notes were ready: say what's missing. */
+  const [tried, setTried] = useState(false);
 
   // Latest files, for async page counting and unmount cleanup.
   const filesRef = useRef(files);
@@ -175,6 +186,9 @@ export function InputCard({
   const pagesSelected = selectedPages(files);
   const problem = inputProblem(mode, files, text);
   const textLength = text.length;
+  const trimmedLength = text.trim().length;
+  const started = mode === "text" ? text.length > 0 : files.length > 0;
+  const counting = problem === "Counting PDF pages...";
 
   function addFiles(list: FileList | File[]) {
     const incoming = Array.from(list);
@@ -184,19 +198,19 @@ export function InputCard({
 
     for (const file of incoming) {
       if (!(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.type)) {
-        problems.push(`${file.name}: unsupported type`);
+        problems.push(`${file.name} isn't a PDF or an image (PNG, JPG, WEBP). Save slides or documents as a PDF first.`);
         continue;
       }
       if (file.size > MAX_FILE_BYTES) {
-        problems.push(`${file.name}: larger than ${formatBytes(MAX_FILE_BYTES)}`);
+        problems.push(`${file.name} is larger than ${formatBytes(MAX_FILE_BYTES)}.`);
         continue;
       }
       if (next.length >= MAX_FILES) {
-        problems.push(`Max ${MAX_FILES} files`);
+        problems.push(`A kit can use up to ${MAX_FILES} files.`);
         break;
       }
       if (total + file.size > MAX_TOTAL_BYTES) {
-        problems.push(`${file.name}: total would exceed ${formatBytes(MAX_TOTAL_BYTES)}`);
+        problems.push(`${file.name} would take the total over ${formatBytes(MAX_TOTAL_BYTES)}.`);
         continue;
       }
       if (next.some((f) => f.file.name === file.name && f.file.size === file.size)) continue;
@@ -209,7 +223,7 @@ export function InputCard({
         to: 1,
       });
     }
-    setNotice(problems.length ? problems.join(" · ") : null);
+    setNotice(problems.length ? problems.join(" ") : null);
     onFilesChange(next);
   }
 
@@ -223,9 +237,100 @@ export function InputCard({
     onFilesChange(files.map((f) => (f.id === id ? { ...f, [field]: Number(value) } : f)));
   }
 
+  /** Creates the kit, or, when the notes aren't ready, points to what's missing. */
+  function create() {
+    if (loading) return;
+    if (problem === null) {
+      setTried(false);
+      onGenerate();
+      return;
+    }
+    setTried(true);
+    if (mode === "file" && files.length === 0) inputRef.current?.click();
+    else if (mode === "text") textRef.current?.focus();
+  }
+
+  const dropZone = (compact: boolean) => (
+    <div
+      role="button"
+      tabIndex={0}
+      data-create-focus=""
+      onClick={() => inputRef.current?.click()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      // Leaving for a child element (the icon, a line of text) isn't leaving the zone.
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (!loading) addFiles(e.dataTransfer.files);
+      }}
+      aria-disabled={loading}
+      aria-describedby="upload-formats"
+      className={`group flex cursor-pointer rounded-xl border-2 border-dashed text-center transition outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+        compact ? "items-center justify-center gap-2 px-4 py-3" : "flex-col items-center justify-center px-4 py-8"
+      } ${
+        dragging
+          ? "border-accent bg-accent-soft"
+          : "border-line bg-bg/50 hover:border-accent/60 hover:bg-surface-2/70"
+      } ${loading ? "pointer-events-none opacity-60" : ""}`}
+    >
+      {compact ? (
+        <>
+          <Plus className="size-4 text-accent" aria-hidden />
+          <span className="text-sm font-medium">{dragging ? "Drop to add" : "Add more files"}</span>
+        </>
+      ) : (
+        <>
+          <span
+            className={`grid size-12 place-items-center rounded-full transition ${
+              dragging ? "bg-accent text-accent-ink" : "bg-accent-soft text-accent group-hover:scale-105"
+            }`}
+          >
+            <CloudUpload className="size-6" aria-hidden />
+          </span>
+          <p className="mt-3 text-[15px] font-medium">
+            {dragging ? (
+              "Drop to add your notes"
+            ) : (
+              <>
+                <span className="pointer-coarse:hidden">Drag and drop your notes here</span>
+                <span className="hidden pointer-coarse:inline">Tap to add your notes</span>
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            <span className="pointer-coarse:hidden">
+              or <span className="font-medium text-accent">browse your files</span>
+            </span>
+            <span className="hidden pointer-coarse:inline">Choose a file or take a photo</span>
+          </p>
+        </>
+      )}
+    </div>
+  );
+
   return (
-    <div className="rounded-2xl border border-line bg-surface p-5">
-      <div role="tablist" aria-label="Input type" className="flex rounded-lg border border-line bg-bg/60 p-1 text-sm">
+    <div
+      id="create"
+      className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
+    >
+      <div className="mb-4">
+        <h2 className="text-base font-semibold tracking-tight">Create your study kit</h2>
+        <p className="mt-0.5 text-sm text-muted">Add your notes, then press Create.</p>
+      </div>
+
+      <div role="tablist" aria-label="Input type" className="flex rounded-xl border border-line bg-bg/60 p-1 text-sm">
         {MODES.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -234,18 +339,21 @@ export function InputCard({
             aria-selected={mode === id}
             aria-controls={mode === id ? "input-panel" : undefined}
             disabled={loading}
-            onClick={() => onModeChange(id)}
-            className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 leading-snug transition min-[400px]:px-3 min-[400px]:whitespace-nowrap disabled:opacity-60 ${
-              mode === id ? "bg-surface font-medium text-ink shadow-sm" : "text-muted hover:text-ink"
+            onClick={() => {
+              setTried(false);
+              onModeChange(id);
+            }}
+            className={`flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 leading-snug transition min-[400px]:px-3 min-[400px]:whitespace-nowrap disabled:opacity-60 ${
+              mode === id ? "bg-surface font-medium text-ink shadow-card" : "text-muted hover:text-ink"
             }`}
           >
-            <Icon className="size-4" /> {label}
+            <Icon className={`size-4 ${mode === id ? "text-accent" : ""}`} aria-hidden /> {label}
           </button>
         ))}
       </div>
 
       {mode === "file" ? (
-        <div role="tabpanel" id="input-panel" aria-labelledby="input-tab-file">
+        <div role="tabpanel" id="input-panel" aria-labelledby="input-tab-file" className="mt-4">
           {/* Outside the drop zone: an input can't sit inside role="button". The zone clicks it. */}
           <input
             ref={inputRef}
@@ -260,46 +368,26 @@ export function InputCard({
               e.target.value = "";
             }}
           />
+          {files.length === 0 && dropZone(false)}
           <div
-            role="button"
-            tabIndex={0}
-            onClick={() => inputRef.current?.click()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                inputRef.current?.click();
-              }
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              if (!loading) addFiles(e.dataTransfer.files);
-            }}
-            aria-disabled={loading}
-            className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-7 text-center transition outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-              dragging
-                ? "border-accent bg-accent-soft"
-                : "border-line bg-surface-2/50 hover:border-accent/60 hover:bg-surface-2"
-            } ${loading ? "pointer-events-none opacity-60" : ""}`}
+            id="upload-formats"
+            className={`mt-3 flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-xs text-muted ${files.length ? "sr-only" : "flex"}`}
           >
-            <CloudUpload className={`size-8 ${dragging ? "text-accent" : "text-muted"}`} />
-            <p className="mt-3 text-sm font-medium">
-              {dragging ? "Drop to add" : "Drag & drop files here"}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              or <span className="font-medium text-accent">browse</span> · PDF, PNG,
-              JPG, WEBP · up to {MAX_PAGES} pages per kit
-            </p>
+            <span className="flex gap-1">
+              {FORMATS.map((f) => (
+                <span key={f} className="rounded-md border border-line bg-bg/60 px-1.5 py-0.5 font-mono text-[10px] font-medium tracking-wide">
+                  {f}
+                </span>
+              ))}
+            </span>
+            <span>
+              Up to {MAX_PAGES} pages · {formatBytes(MAX_FILE_BYTES)} per file
+            </span>
           </div>
 
           {notice && (
-            <p className="mt-3 flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
-              <CircleAlert className="mt-0.5 size-3.5 shrink-0" /> {notice}
+            <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-warn/25 bg-warn-soft px-3 py-2 text-xs leading-5 text-warn">
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {notice}
             </p>
           )}
 
@@ -309,47 +397,52 @@ export function InputCard({
                 const { id, file, previewUrl, pages } = f;
                 const range = pageRange(f);
                 return (
-                  <li key={id} className="rounded-lg border border-line bg-bg/60 p-2">
+                  <li key={id} className="fade-in rounded-xl border border-line bg-bg/60 p-2.5">
                     <div className="flex items-center gap-3">
                       {previewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={previewUrl}
                           alt=""
-                          className="size-10 shrink-0 rounded-md border border-line object-cover"
+                          className="size-10 shrink-0 rounded-lg border border-line object-cover"
                         />
                       ) : (
-                        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-bad-soft text-bad">
-                          <FileText className="size-5" />
+                        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-bad-soft text-bad">
+                          <FileText className="size-5" aria-hidden />
                         </span>
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm">{file.name}</p>
-                        <p className="text-xs text-muted">
-                          {isPdf(f) ? "PDF" : file.type.split("/")[1].toUpperCase()} ·{" "}
-                          {formatBytes(file.size)}
+                        <p className="truncate text-sm font-medium">{file.name}</p>
+                        <p className="flex items-center gap-1 text-xs text-muted">
+                          {isPdf(f) ? "PDF" : file.type.split("/")[1].toUpperCase()} · {formatBytes(file.size)}
                           {isPdf(f) &&
-                            (pages === undefined
-                              ? " · counting pages..."
-                              : pages === null
-                                ? " · page count unavailable"
-                                : ` · ${pages} page${pages === 1 ? "" : "s"}`)}
+                            (pages === undefined ? (
+                              <>
+                                {" "}
+                                · <LoaderCircle className="size-3 animate-spin" aria-hidden /> counting pages
+                              </>
+                            ) : pages === null ? (
+                              " · page count unavailable"
+                            ) : (
+                              ` · ${pages} page${pages === 1 ? "" : "s"}`
+                            ))}
                         </p>
                       </div>
                       <button
                         onClick={() => remove(id)}
                         disabled={loading}
                         aria-label={`Remove ${file.name}`}
-                        className="rounded-md p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
+                        className="grid size-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
                       >
                         <X className="size-4" />
                       </button>
                     </div>
                     {isPdf(f) && typeof pages === "number" && pages > 1 && (
-                      <div className="mt-2 flex items-center gap-2 border-t border-line pt-2 text-xs text-muted">
+                      <div className="mt-2.5 flex items-center gap-2 border-t border-line pt-2.5 text-xs text-muted">
                         <span>Pages</span>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={pages}
                           value={f.from || ""}
@@ -357,11 +450,12 @@ export function InputCard({
                           onChange={(e) => setRange(id, "from", e.target.value)}
                           onBlur={() => onFilesChange(files.map((x) => (x.id === id ? { ...x, ...range } : x)))}
                           aria-label={`First page of ${file.name}`}
-                          className="w-14 rounded-md border border-line bg-surface px-2 py-1 text-ink tabular-nums"
+                          className="h-9 w-16 rounded-lg border border-line bg-surface px-2 text-sm text-ink tabular-nums"
                         />
                         <span>to</span>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={pages}
                           value={f.to || ""}
@@ -369,7 +463,7 @@ export function InputCard({
                           onChange={(e) => setRange(id, "to", e.target.value)}
                           onBlur={() => onFilesChange(files.map((x) => (x.id === id ? { ...x, ...range } : x)))}
                           aria-label={`Last page of ${file.name}`}
-                          className="w-14 rounded-md border border-line bg-surface px-2 py-1 text-ink tabular-nums"
+                          className="h-9 w-16 rounded-lg border border-line bg-surface px-2 text-sm text-ink tabular-nums"
                         />
                         <span className="ml-auto tabular-nums">
                           {range.to - range.from + 1} of {pages}
@@ -386,6 +480,7 @@ export function InputCard({
               >
                 {files.length} file{files.length === 1 ? "" : "s"} · {pagesSelected} / {MAX_PAGES} pages
               </li>
+              {files.length < MAX_FILES && <li>{dropZone(true)}</li>}
             </ul>
           )}
         </div>
@@ -395,25 +490,46 @@ export function InputCard({
             Paste your notes
           </label>
           <textarea
+            ref={textRef}
             id="paste-notes"
+            data-create-focus=""
             value={text}
             disabled={loading}
             onChange={(e) => onTextChange(e.target.value.slice(0, MAX_PASTE_CHARS))}
             placeholder="Paste lecture notes, a textbook passage or an article..."
             rows={10}
-            className="block w-full resize-y rounded-xl border border-line bg-bg/60 px-3 py-2.5 text-sm leading-6 outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
+            className="block w-full resize-y rounded-xl border border-line bg-bg/60 px-3.5 py-3 text-base leading-6 outline-none placeholder:text-muted focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30 disabled:opacity-60 sm:text-sm"
           />
-          <p
-            className={`mt-1.5 text-right text-xs tabular-nums ${
-              textLength >= MAX_PASTE_CHARS ? "text-warn" : "text-muted"
-            }`}
-          >
-            {textLength.toLocaleString()} / {MAX_PASTE_CHARS.toLocaleString()} characters
+          <p className="mt-1.5 flex items-center justify-between gap-3 text-xs tabular-nums text-muted">
+            <span>
+              {trimmedLength > 0 && trimmedLength < MIN_TEXT_CHARS
+                ? `${MIN_TEXT_CHARS - trimmedLength} more characters needed`
+                : trimmedLength >= MIN_TEXT_CHARS
+                  ? "Ready to go"
+                  : `At least ${MIN_TEXT_CHARS} characters`}
+            </span>
+            <span className="flex items-center gap-2">
+              {text.length > 0 && !loading && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTextChange("");
+                    textRef.current?.focus();
+                  }}
+                  className="-my-2 rounded px-1 py-2 underline-offset-2 hover:text-ink hover:underline"
+                >
+                  Clear
+                </button>
+              )}
+              <span className={textLength >= MAX_PASTE_CHARS ? "text-warn" : ""}>
+                {textLength.toLocaleString()} / {MAX_PASTE_CHARS.toLocaleString()}
+              </span>
+            </span>
           </p>
         </div>
       )}
 
-      <fieldset className="mt-4 min-w-0">
+      <fieldset className="mt-5 min-w-0">
         <legend className="text-xs font-medium text-muted">Detail level</legend>
         <div className="mt-1.5 grid grid-cols-2 gap-2">
           {DETAILS.map(({ id, label, hint }) => (
@@ -423,14 +539,14 @@ export function InputCard({
               aria-pressed={detail === id}
               disabled={loading}
               onClick={() => onDetailChange(id)}
-              className={`rounded-lg border px-3 py-2 text-sm transition disabled:opacity-60 ${
+              className={`flex min-h-12 flex-col items-center justify-center rounded-xl border px-3 py-1.5 text-sm leading-tight transition disabled:opacity-60 ${
                 detail === id
                   ? "border-accent bg-accent-soft font-medium text-ink"
                   : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
               }`}
             >
-              {label}{" "}
-              <span className={`text-xs font-normal ${detail === id ? "text-ink/75" : "text-muted"}`}>({hint})</span>
+              {label}
+              <span className={`mt-0.5 text-xs font-normal ${detail === id ? "text-ink/75" : "text-muted"}`}>{hint}</span>
             </button>
           ))}
         </div>
@@ -445,32 +561,53 @@ export function InputCard({
       />
 
       {error && (
-        <p
-          role="alert"
-          className="mt-4 flex items-start gap-2 rounded-lg bg-bad-soft px-3 py-2.5 text-sm text-bad"
-        >
-          <CircleAlert className="mt-0.5 size-4 shrink-0" /> {error}
-        </p>
+        <div role="alert" className="mt-4 rounded-xl border border-bad/25 bg-bad-soft px-3.5 py-3 text-sm text-bad">
+          <p className="flex items-start gap-2">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{error}</span>
+          </p>
+          {problem === null && !loading && (
+            <button
+              type="button"
+              onClick={create}
+              className="mt-2 ml-6 inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline"
+            >
+              <RotateCcw className="size-3.5" aria-hidden /> Try again
+            </button>
+          )}
+        </div>
       )}
 
       <button
-        onClick={onGenerate}
-        disabled={problem !== null || loading}
-        title={problem ?? undefined}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        onClick={create}
+        disabled={loading || counting}
+        aria-describedby={problem && (tried || started) ? "create-hint" : undefined}
+        className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-[15px] font-medium text-accent-ink shadow-card transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? (
           <>
-            <LoaderCircle className="size-4 animate-spin" /> {loadingMessage ?? "Forging your study kit..."}
+            <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
+            <span className="text-sm text-balance">{loadingMessage ?? "Creating your study kit..."}</span>
           </>
         ) : (
           <>
-            <Sparkles className="size-4" /> Generate Study Kit
+            {CREATE_LABEL} <ArrowRight className="size-4" aria-hidden />
           </>
         )}
       </button>
-      {!loading && problem && (mode === "text" ? text.length > 0 : files.length > 0) && (
-        <p className="mt-2 text-center text-xs text-muted">{problem}</p>
+      {!loading && problem && (tried || started) ? (
+        <p id="create-hint" role={tried ? "status" : undefined} className="mt-2 text-center text-xs text-muted">
+          {problem}
+        </p>
+      ) : (
+        !loading && (
+          <p className="mt-3 text-center text-xs text-muted">
+            Free, no sign-up · Usually ready in about a minute ·{" "}
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
+              Privacy
+            </Link>
+          </p>
+        )
       )}
     </div>
   );

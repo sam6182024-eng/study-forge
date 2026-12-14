@@ -9,6 +9,7 @@ import { OLD_BROWSER_ID, OLD_BROWSER_MESSAGE, oldBrowserScript } from "@/lib/old
 import { Toaster } from "@/components/Toast";
 import { ServiceWorker } from "@/components/AppShell";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
+import { SAMPLE_SOURCE } from "@/lib/sample-kit";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -46,6 +47,12 @@ export const viewport: Viewport = {
 // Applies the saved theme before first paint so there is no flash.
 const themeScript = `(function(){try{var t=localStorage.getItem('studyforge:theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}})();`;
 
+// Marks a returning student (one with a kit of their own, not just the sample) before first
+// paint, so the first-visit page stays hidden until the app shows their own home screen.
+// StudyStudio removes the mark once it has read the kits. Keep the key and sample name in
+// step with HISTORY_KEY in lib/store.ts and SAMPLE_SOURCE in lib/sample-kit.ts.
+const returningScript = `(function(){try{var h=JSON.parse(localStorage.getItem('studyforge:history')||'[]');if(Array.isArray(h)&&h.some(function(k){return k&&Array.isArray(k.sourceNames)&&k.sourceNames.indexOf(${JSON.stringify(SAMPLE_SOURCE)})<0})){document.documentElement.setAttribute('data-kits','')}}catch(e){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -55,6 +62,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <InlineScript html={themeScript} />
+        <InlineScript html={returningScript} />
         <InlineScript html={oldBrowserScript} />
       </head>
       <body className="min-h-full flex flex-col font-sans">

@@ -71,7 +71,7 @@ test("JSON-LD describes a free web application", () => {
 test("every JSON-LD keyword appears in the home page's own text", () => {
   // The home page's visible copy lives in these files.
   // JSX wraps long lines, so compare with whitespace collapsed.
-  const copy = ["components/StudyStudio.tsx", "components/InputCard.tsx"]
+  const copy = ["components/StudyStudio.tsx", "components/InputCard.tsx", "components/Landing.tsx"]
     .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))
     .join("\n")
     .toLowerCase()
