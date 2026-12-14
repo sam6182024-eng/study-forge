@@ -1,4 +1,5 @@
 import type { FeedbackRequest } from "./feedback-events";
+import { deviceHeaders } from "./device-id";
 
 /** Sends a Feedback message or problem report. Throws an Error with a readable message. */
 export async function sendFeedback(request: FeedbackRequest) {
@@ -6,7 +7,7 @@ export async function sendFeedback(request: FeedbackRequest) {
   try {
     res = await fetch("/api/feedback", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...deviceHeaders() },
       body: JSON.stringify(request),
     });
   } catch {

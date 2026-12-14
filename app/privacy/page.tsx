@@ -99,8 +99,9 @@ export default function PrivacyPage() {
       <h2>Keeping the free service working</h2>
       <ul>
         <li>
-          Your IP address is used to count requests per hour, so one visitor can&apos;t use up the free AI quota.
-          Each count is deleted after an hour.
+          Requests are counted per hour, so one visitor can&apos;t use up the free AI quota: per account if
+          you&apos;re signed in, otherwise per browser (by a random ID your browser makes up, which says nothing about
+          you) and per IP address, since a school&apos;s Wi-Fi often shares one. Each count is deleted after an hour.
         </li>
         <li>
           A bot check (Vercel BotID) runs when you make a kit, upload files, ask a question, share a kit, send

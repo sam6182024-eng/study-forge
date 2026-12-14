@@ -32,7 +32,9 @@ Images and scanned PDFs need a model that can see them, so they go to the Gemini
 | `OPENROUTER_API_KEY` | OpenRouter, free models only. Optional. `OPENROUTER_MODEL` is a comma-separated list tried in order (default `google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free`). Free models come and go: check openrouter.ai/models for current `:free` ids. |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini free tier. Needed for images and scanned PDFs. `GEMINI_MODEL` / `GEMINI_BACKUP_MODEL` override the models. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Upstash Redis: per-visitor rate limits and the kit cache. Without them both live in process memory. |
-| `RATE_LIMIT_KITS_PER_HOUR` | Kits per visitor per hour (default 6). Cache hits don't count. |
+| `RATE_LIMIT_KITS_PER_HOUR` | Kits per visitor per hour (default 6): a signed-in student, or one browser (by a random ID it sends). Cache hits don't count. |
+| `RATE_LIMIT_KITS_PER_NETWORK_PER_HOUR` | Kits per network address per hour from signed-out browsers together (default 100). A school's Wi-Fi is usually one address, so this is a whole school's ceiling; signed-in students don't count against it. Questions, uploads, shares, feedback and reminders have `..._PER_NETWORK_PER_HOUR` ceilings too (see `lib/visitor-limit.ts`). |
+| `DAILY_KIT_BUDGET` | Kits per day on the shared keys, for everyone together (default 400). Past it, kits are refused until midnight Pacific time, when Google's free quota resets, and students see when that is in their own time. Each kit makes two Gemini calls (writing, then checking answers), so set it to about half the daily requests your Gemini quota allows per model. Kits with a student's own key and cache hits don't count. |
 | `RATE_LIMIT_SHARES_PER_HOUR` | New share links per visitor per hour (default 20). Shared kits live in Redis for 180 days at `/kit/[id]`. |
 
 Generated kits are cached for 30 days under a SHA-256 of the normalised text (or Google's hashes of the

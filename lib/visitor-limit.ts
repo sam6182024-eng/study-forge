@@ -25,8 +25,22 @@ function envLimit(name: string, fallback: number) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-/** Kits per visitor per hour on the shared key. */
+/** Kits per visitor (a signed-in student, or one browser) per hour on the shared key. */
 export const KITS_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_HOUR", 6);
+/**
+ * Kits per network address per hour from signed-out browsers, all together. A school's Wi-Fi
+ * usually reaches the internet through one address, so this is a ceiling for a whole school,
+ * well above one class; it also stops one person from getting more by clearing their browser.
+ */
+export const KITS_PER_NETWORK_PER_HOUR = envLimit("RATE_LIMIT_KITS_PER_NETWORK_PER_HOUR", 100);
+/** Questions per network address per hour from signed-out browsers (see KITS_PER_NETWORK_PER_HOUR). */
+export const QUESTIONS_PER_NETWORK_PER_HOUR = envLimit("RATE_LIMIT_QUESTIONS_PER_NETWORK_PER_HOUR", 400);
+/** Upload sessions per network address per hour from signed-out browsers. */
+export const UPLOADS_PER_NETWORK_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_NETWORK_PER_HOUR", 600);
+/** New share links, feedback messages and reminder syncs per network address per hour, likewise. */
+export const SHARES_PER_NETWORK_PER_HOUR = envLimit("RATE_LIMIT_SHARES_PER_NETWORK_PER_HOUR", 200);
+export const FEEDBACK_PER_NETWORK_PER_HOUR = envLimit("RATE_LIMIT_FEEDBACK_PER_NETWORK_PER_HOUR", 200);
+export const REMINDER_CHANGES_PER_NETWORK_PER_HOUR = envLimit("RATE_LIMIT_REMINDERS_PER_NETWORK_PER_HOUR", 1000);
 /** Upload sessions per visitor per hour (guards Google file storage). */
 export const UPLOADS_PER_HOUR = envLimit("RATE_LIMIT_UPLOADS_PER_HOUR", 60);
 /** Questions to "Ask your kit" per visitor per hour on the shared keys. Each is a short AI answer. */
@@ -39,6 +53,13 @@ export const FEEDBACK_PER_HOUR = envLimit("RATE_LIMIT_FEEDBACK_PER_HOUR", 30);
 export const REMINDER_CHANGES_PER_HOUR = envLimit("RATE_LIMIT_REMINDERS_PER_HOUR", 60);
 /** "Came back" counts per IP per hour: two per student at most, but a whole school can share one IP. */
 export const VISITS_PER_HOUR = envLimit("RATE_LIMIT_VISITS_PER_HOUR", 300);
+
+/**
+ * Who a request's hourly allowance belongs to: `id` (a signed-in student, one browser, or for
+ * old pages a whole network address), and for signed-out browsers also the `network` address
+ * whose shared ceiling it counts against. See lib/limit-key.ts.
+ */
+export type LimitIdentity = { id: string; network: string | null };
 
 /** Best-effort client IP. Behind Vercel or another proxy this is the real client. */
 export function visitorId(request: Request) {
@@ -148,10 +169,28 @@ function getStore(): Store {
 // ---------------------------------------------------------------------------
 // Limits.
 
-export type LimitCheck = { ok: true } | { ok: false; retryAfterSeconds: number; limit: number };
+/** `network`: the whole network's ceiling was reached, not this visitor's own allowance. */
+export type LimitCheck =
+  | { ok: true }
+  | { ok: false; retryAfterSeconds: number; limit: number; network?: boolean };
+
+type Kind =
+  | "kit"
+  | "upload"
+  | "share"
+  | "question"
+  | "feedback"
+  | "reminder"
+  | "visit"
+  | "kit-net"
+  | "upload-net"
+  | "question-net"
+  | "share-net"
+  | "feedback-net"
+  | "reminder-net";
 
 async function limit(
-  kind: "kit" | "upload" | "share" | "question" | "feedback" | "reminder" | "visit",
+  kind: Kind,
   id: string,
   max: number,
   record: boolean,
@@ -174,29 +213,52 @@ async function limit(
 }
 
 /** Whether this visitor may generate another kit (doesn't count anything). */
-export async function checkKitAllowance(id: string): Promise<LimitCheck> {
-  return (await limit("kit", id, KITS_PER_HOUR, false)).check;
+export async function checkKitAllowance(who: LimitIdentity): Promise<LimitCheck> {
+  const own = (await limit("kit", who.id, KITS_PER_HOUR, false)).check;
+  if (!own.ok || !who.network) return own;
+  const network = (await limit("kit-net", who.network, KITS_PER_NETWORK_PER_HOUR, false)).check;
+  return network.ok ? network : { ...network, network: true };
 }
+
+type Refundable = LimitCheck & { refund?: () => Promise<void> };
 
 /**
  * Checks and counts one generation in a single step. When allowed, also returns
  * a refund for attempts that fail for reasons that aren't the visitor's
  * (Gemini rate limit or outage).
  */
-export function takeKit(id: string) {
-  return takeRefundable("kit", id, KITS_PER_HOUR);
+export function takeKit(who: LimitIdentity) {
+  return takeWithNetwork(who, ["kit", KITS_PER_HOUR], ["kit-net", KITS_PER_NETWORK_PER_HOUR]);
 }
 
 /** Checks and counts one question to a kit, with a refund for answers that fail. */
-export function takeQuestion(id: string) {
-  return takeRefundable("question", id, QUESTIONS_PER_HOUR);
+export function takeQuestion(who: LimitIdentity) {
+  return takeWithNetwork(who, ["question", QUESTIONS_PER_HOUR], ["question-net", QUESTIONS_PER_NETWORK_PER_HOUR]);
 }
 
-async function takeRefundable(
-  kind: "kit" | "question",
-  id: string,
-  max: number,
-): Promise<LimitCheck & { refund?: () => Promise<void> }> {
+/** Counts against the visitor's own allowance, then their network's ceiling; both or neither. */
+async function takeWithNetwork(
+  who: LimitIdentity,
+  [kind, max]: [Kind, number],
+  [netKind, netMax]: [Kind, number],
+): Promise<Refundable> {
+  const own = await takeRefundable(kind, who.id, max);
+  if (!own.ok || !who.network) return own;
+  const network = await takeRefundable(netKind, who.network, netMax);
+  if (!network.ok) {
+    await own.refund?.();
+    return { ...network, network: true };
+  }
+  return {
+    ok: true,
+    refund: async () => {
+      await own.refund?.();
+      await network.refund?.();
+    },
+  };
+}
+
+async function takeRefundable(kind: Kind, id: string, max: number): Promise<Refundable> {
   const { check, key, member } = await limit(kind, id, max, true);
   if (!check.ok || !member) return check;
   let refunded = false;
@@ -216,18 +278,18 @@ async function takeRefundable(
 }
 
 /** Checks and counts one upload session. */
-export async function takeUpload(id: string): Promise<LimitCheck> {
-  return (await limit("upload", id, UPLOADS_PER_HOUR, true)).check;
+export async function takeUpload(who: LimitIdentity): Promise<LimitCheck> {
+  return takeWithNetwork(who, ["upload", UPLOADS_PER_HOUR], ["upload-net", UPLOADS_PER_NETWORK_PER_HOUR]);
 }
 
 /** Checks and counts one feedback message or problem report. */
-export async function takeFeedback(id: string): Promise<LimitCheck> {
-  return (await limit("feedback", id, FEEDBACK_PER_HOUR, true)).check;
+export async function takeFeedback(who: LimitIdentity): Promise<LimitCheck> {
+  return takeWithNetwork(who, ["feedback", FEEDBACK_PER_HOUR], ["feedback-net", FEEDBACK_PER_NETWORK_PER_HOUR]);
 }
 
 /** Checks and counts one new share link. */
-export async function takeShare(id: string): Promise<LimitCheck> {
-  return (await limit("share", id, SHARES_PER_HOUR, true)).check;
+export async function takeShare(who: LimitIdentity): Promise<LimitCheck> {
+  return takeWithNetwork(who, ["share", SHARES_PER_HOUR], ["share-net", SHARES_PER_NETWORK_PER_HOUR]);
 }
 
 /** Checks and counts one "started" or "came back" signal. */
@@ -236,8 +298,12 @@ export async function takeVisit(id: string): Promise<LimitCheck> {
 }
 
 /** Checks and counts one change to flashcard reminders (turning them on or off, or a sync). */
-export async function takeReminder(id: string): Promise<LimitCheck> {
-  return (await limit("reminder", id, REMINDER_CHANGES_PER_HOUR, true)).check;
+export async function takeReminder(who: LimitIdentity): Promise<LimitCheck> {
+  return takeWithNetwork(
+    who,
+    ["reminder", REMINDER_CHANGES_PER_HOUR],
+    ["reminder-net", REMINDER_CHANGES_PER_NETWORK_PER_HOUR],
+  );
 }
 
 export function describeWait(seconds: number) {

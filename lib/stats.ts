@@ -9,6 +9,8 @@ export const STAT_EVENTS = [
   "kits",
   "kit_failures",
   "limit_hits",
+  // Kits refused because the day's kit budget was used up (see lib/ai-budget.ts).
+  "budget_hits",
   "questions",
   "shares",
   "signups",

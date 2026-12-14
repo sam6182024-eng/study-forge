@@ -93,6 +93,11 @@ export async function OverviewSection() {
           value={sum(week.map((d) => d.limit_hits))}
           note="Last 7 days. High? Consider raising it."
         />
+        <Tile
+          label="Today's kit budget"
+          value={`${data.budget.used} / ${data.budget.total}`}
+          note={`${sum(week.map((d) => d.budget_hits))} kits refused in the last 7 days. Resets at midnight Pacific.`}
+        />
       </div>
 
       <div className="mt-5">
@@ -112,6 +117,7 @@ export async function OverviewSection() {
               <th scope="col" className={th}>Sign-ups</th>
               <th scope="col" className={th}>Feedback</th>
               <th scope="col" className={th}>Limit hits</th>
+              <th scope="col" className={th}>Budget full</th>
               <th scope="col" className={th}>New students</th>
               <th scope="col" className={th}>Came back in a week</th>
             </tr>
@@ -127,6 +133,7 @@ export async function OverviewSection() {
                 <td className={td}>{d.signups}</td>
                 <td className={td}>{d.feedback}</td>
                 <td className={td}>{d.limit_hits}</td>
+                <td className={td}>{d.budget_hits}</td>
                 <td className={td}>{d.started}</td>
                 <td className={td}>
                   {d.started ? `${d.came_back} (${percent(d.came_back, d.started)})` : "–"}

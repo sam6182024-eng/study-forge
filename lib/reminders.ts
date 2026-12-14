@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { DEFAULT_REMINDER_HOUR, dueEntries } from "./reminder-schedule";
 import type { SavedKit } from "./store";
 import { withExamDues } from "./exam-plan";
+import { deviceHeaders } from "./device-id";
 import { localDay } from "./srs";
 
 /**
@@ -126,7 +127,7 @@ async function postSummary(subscription: PushSubscription, hour: number, history
   const body = JSON.stringify({ subscription: subscription.toJSON(), hour, tz: timeZone(), entries: dueEntries(withExamDues(history, localDay())) });
   const res = await fetch("/api/reminders", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...deviceHeaders() },
     body,
     keepalive,
   });
@@ -181,7 +182,7 @@ export async function disableReminders() {
   if (subscription) {
     await fetch("/api/reminders", {
       method: "DELETE",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...deviceHeaders() },
       body: JSON.stringify({ endpoint: subscription.endpoint }),
     }).catch(() => {
       // Unsubscribing below makes the push service reject later sends; the server then forgets it.

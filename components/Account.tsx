@@ -332,7 +332,7 @@ function SignInBody({ onCancel, cancelLabel }: { onCancel: () => void; cancelLab
   );
 }
 
-function SignInDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SignInDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <ModalDialog
       open={open}

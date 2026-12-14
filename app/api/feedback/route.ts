@@ -2,7 +2,8 @@ import { rejectBots } from "@/lib/bot-check";
 import { feedbackRequestSchema } from "@/lib/feedback-events";
 import { saveFeedback } from "@/lib/feedback-store";
 import { countEvent } from "@/lib/stats";
-import { describeWait, takeFeedback, visitorId } from "@/lib/visitor-limit";
+import { describeWait, takeFeedback } from "@/lib/visitor-limit";
+import { limitKey } from "@/lib/limit-key";
 
 const MAX_BODY_BYTES = 32 * 1024;
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
   const parsed = feedbackRequestSchema.safeParse(body);
   if (!parsed.success) return jsonError("That message couldn't be read. Please try again.", 400);
 
-  const allowance = await takeFeedback(visitorId(request));
+  const allowance = await takeFeedback(await limitKey(request));
   if (!allowance.ok) {
     return jsonError(
       `Thanks for all the feedback! You can send more in ${describeWait(allowance.retryAfterSeconds)}.`,

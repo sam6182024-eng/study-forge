@@ -1,6 +1,7 @@
 import type { DetailLevel, KitOptions, StudyKit, UploadedFileRef } from "./schema";
 import { parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "./retry";
 import { FAKE_429_HEADER, takeFake429 } from "./dev-fake-429";
+import { DEVICE_HEADER, deviceId } from "./device-id";
 import { KIT_STREAM_TYPE, type KitPreview, type KitStreamEvent } from "./kit-preview";
 
 /** An error from our API routes (or Google's upload endpoint) with retry hints. */
@@ -40,9 +41,12 @@ export async function errorFrom(res: Response) {
 }
 
 export function headers(userKey: string | null): HeadersInit {
+  // This browser's own hourly allowance, rather than its whole network's (lib/limit-key.ts).
+  const device = deviceId();
   return {
     "Content-Type": "application/json",
     ...(userKey ? { [USER_KEY_HEADER]: userKey } : {}),
+    ...(device ? { [DEVICE_HEADER]: device } : {}),
   };
 }
 

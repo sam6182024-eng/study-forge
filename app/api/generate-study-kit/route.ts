@@ -40,6 +40,7 @@ import {
 import { looksLikeApiKey, parseRetryAfterSeconds, USER_KEY_HEADER, type ApiErrorCode } from "@/lib/retry";
 import { FAKE_429_HEADER } from "@/lib/dev-fake-429";
 import { describeWait, kitCount, takeKit } from "@/lib/visitor-limit";
+import { BUDGET_MESSAGE, isDailyQuotaError, secondsUntilReset, takeBudget } from "@/lib/ai-budget";
 import { limitKey } from "@/lib/limit-key";
 import { countEvent, countModel } from "@/lib/stats";
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
@@ -150,16 +151,31 @@ async function charge(request: Request) {
   const allowance = await takeKit(await limitKey(request));
   if (!allowance.ok) {
     void countEvent("limit_hits");
+    const wait = describeWait(allowance.retryAfterSeconds);
     return {
       denied: jsonError(
-        `You've made ${kitCount(allowance.limit)} this hour on the free tier. Try again in ${describeWait(allowance.retryAfterSeconds)}, or use your own Gemini key.`,
+        allowance.network
+          ? `Students on your network (often a whole school's Wi-Fi) have made ${kitCount(allowance.limit)} this hour, the most StudyForge allows from one network. Sign in to get your own allowance, or try again in ${wait}.`
+          : `You've made ${kitCount(allowance.limit)} this hour on the free tier. Try again in ${wait}, or use your own Gemini key.`,
         429,
-        "visitor_limit",
+        allowance.network ? "network_limit" : "visitor_limit",
         allowance.retryAfterSeconds,
       ),
     };
   }
-  return { refund: allowance.refund };
+  // Then today's budget for everyone (see lib/ai-budget.ts).
+  const budget = await takeBudget();
+  if (!budget.ok) {
+    await allowance.refund?.();
+    void countEvent("budget_hits");
+    return { denied: jsonError(BUDGET_MESSAGE, 429, "daily_budget", budget.retryAfterSeconds) };
+  }
+  return {
+    refund: async () => {
+      await allowance.refund?.();
+      await budget.refund();
+    },
+  };
 }
 
 export async function POST(request: Request) {
@@ -423,6 +439,8 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
 /** Rate limits, outages and stalls clear up: a retry can reuse the uploaded files. */
 function isTemporaryFailure(error: unknown) {
   return (
+    // A used-up daily quota isn't temporary enough: the files would wait for hours.
+    !isDailyQuotaError(error) &&
     (APICallError.isInstance(error) && isTemporaryStatus(error.statusCode ?? 502)) ||
     (error instanceof GeminiFilesError && isTemporaryStatus(error.status)) ||
     error instanceof StallError ||
@@ -455,6 +473,10 @@ function errorResponse(error: unknown) {
   }
   if (error instanceof ProvidersBusyError) {
     return jsonError(BUSY_MESSAGE, 429, "rate_limited", 30);
+  }
+  // Google's daily quota is used up: retrying won't help until it resets, so say when.
+  if (isDailyQuotaError(error)) {
+    return jsonError(BUDGET_MESSAGE, 429, "daily_budget", secondsUntilReset());
   }
   if (error instanceof StallError || error instanceof ClientGoneError) {
     return jsonError(BUSY_MESSAGE, 503, "overloaded");

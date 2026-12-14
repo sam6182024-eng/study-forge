@@ -5,6 +5,7 @@ import { Check, Copy, LoaderCircle, QrCode, Send, Share2, X } from "lucide-react
 import type { StudyKit } from "@/lib/schema";
 import { chatLinks, plainTitle, shareMessage } from "@/lib/share-text";
 import { ModalDialog, quietButton } from "./ModalDialog";
+import { deviceHeaders } from "@/lib/device-id";
 
 type State =
   | { kind: "idle" }
@@ -26,7 +27,7 @@ export function ShareButton({ kit, className }: { kit: StudyKit; className: stri
       const { title, summary, flashcards, quiz, learningPoints } = kit;
       const res = await fetch("/api/share", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...deviceHeaders() },
         body: JSON.stringify({ kit: { title, summary, flashcards, quiz, learningPoints } }),
       });
       const json = (await res.json().catch(() => null)) as { id?: string; error?: string } | null;

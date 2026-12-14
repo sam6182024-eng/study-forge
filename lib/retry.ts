@@ -13,6 +13,10 @@ export type ApiErrorCode =
   | "file_expired"
   /** This visitor used up their hourly allowance on the shared key. */
   | "visitor_limit"
+  /** A signed-out browser's network (often a whole school) used up its shared hourly ceiling. */
+  | "network_limit"
+  /** Today's kits on the shared key are used up (lib/ai-budget.ts); retryAfterSeconds says when they reset. */
+  | "daily_budget"
   | "other";
 
 const MIN_WAIT = 5;

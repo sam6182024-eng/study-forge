@@ -16,7 +16,7 @@ import { KitLimitError, MAX_HISTORY, onStorageFull, quizPercent, readHistory, sa
 import { LAUNCH_PARAMS, readLaunchParams } from "@/lib/launch-params";
 import { useReminderSync } from "@/lib/reminders";
 import { requestSignInPrompt } from "@/lib/sign-in-prompt";
-import { AccountSession, SignInPrompt } from "./Account";
+import { AccountSession, SignInDialog, SignInPrompt } from "./Account";
 import { dueCards, useToday } from "@/lib/srs";
 import {
   ApiError,
@@ -67,7 +67,10 @@ type RetryWait = { deadline: number; totalSeconds: number; attempt: number };
 type LaunchQueue = { setConsumer(consumer: (params: { targetURL?: string }) => void): void };
 
 /** Shown when automatic retries are used up, or a pasted key is rejected. */
-type Fallback = { message: string; reason: FallbackReason };
+type Fallback = { message: string; reason: FallbackReason; resetAt?: number };
+
+/** Pasted notes kept across signing in from the network-limit panel (Google sends the student back here). */
+const PENDING_NOTES_KEY = "studyforge:pending-notes";
 
 /** What the chosen files become: text for the free text models, or files for Gemini to read. */
 type PreparedFiles =
@@ -166,6 +169,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
   const [retryWait, setRetryWait] = useState<RetryWait | null>(null);
   const [now, setNow] = useState(0);
   const [fallback, setFallback] = useState<Fallback | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   /** On the first-visit page: none of its Create buttons (hero, upload card, closing section) is on screen. */
   const [ctaOffScreen, setCtaOffScreen] = useState(false);
 
@@ -304,6 +308,15 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         } else if (err?.code === "visitor_limit") {
           // Hourly allowance used up: waiting won't help soon, so offer the own-key route.
           setFallback({ message: err.message, reason: "visitor_limit" });
+        } else if (err?.code === "network_limit") {
+          // The whole network's ceiling: signing in gives this student their own allowance.
+          setFallback({ message: err.message, reason: "network_limit" });
+        } else if (err?.code === "daily_budget") {
+          setFallback({
+            message: err.message,
+            reason: "daily_budget",
+            resetAt: Date.now() + (err.retryAfterSeconds ?? 6 * 3600) * 1000,
+          });
         } else {
           setError(friendlyError(e, mode));
         }
@@ -381,6 +394,21 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
     window.scrollTo({ top: 0 });
     setError(null);
   }
+
+  // Back from signing in on the network-limit panel: put the pasted notes back.
+  useEffect(() => {
+    let notes: string | null = null;
+    try {
+      notes = sessionStorage.getItem(PENDING_NOTES_KEY);
+      sessionStorage.removeItem(PENDING_NOTES_KEY);
+    } catch {}
+    if (!notes) return;
+    const restored = notes;
+    queueMicrotask(() => {
+      setMode("text");
+      setText(restored);
+    });
+  }, []);
 
   // The header's Create button (wide screens) and the bottom bar (phones, tablets) only appear
   // once the page's own Create buttons have scrolled away, so there's never more than one.
@@ -563,6 +591,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
       <OfflineBanner />
       <AccountSession enabled={accounts} history={history} />
       <SignInPrompt enabled={accounts} />
+      <SignInDialog open={signingIn} onClose={() => setSigningIn(false)} />
       {firstVisit ? (
         <main id="main" className="first-visit-only flex-1">
           <section
@@ -628,6 +657,15 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
               <ApiKeyFallback
                 message={fallback.message}
                 reason={fallback.reason}
+                resetAt={fallback.resetAt}
+                onSignIn={() => {
+                  if (mode === "text" && text.trim()) {
+                    try {
+                      sessionStorage.setItem(PENDING_NOTES_KEY, text);
+                    } catch {}
+                  }
+                  setSigningIn(true);
+                }}
                 usingOwnKey={hasUserKey}
                 onUseKey={(key) => {
                   // Kept uploads belong to the old key's project; attempt() would

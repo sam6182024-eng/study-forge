@@ -8,6 +8,7 @@ import { getDb } from "./db";
 import { FEEDBACK_KEY, type FeedbackEntry } from "./feedback-store";
 import { getRedis } from "./redis";
 import { readStats, type DayStats } from "./stats";
+import { budgetUsed, DAILY_KIT_BUDGET } from "./ai-budget";
 
 /* ---------------- admin log ---------------- */
 
@@ -221,13 +222,15 @@ export type Overview = {
   feedbackNew: number;
   feedbackTotal: number;
   remindersPlanned: number;
+  /** Kits counted against today's budget so far (Pacific day, see lib/ai-budget.ts), and the budget. */
+  budget: { used: number; total: number };
   days: DayStats[];
 };
 
 export async function overview(): Promise<Overview> {
   const db = getDb();
   const redis = getRedis();
-  const [accounts, feedback, remindersPlanned, days] = await Promise.all([
+  const [accounts, feedback, remindersPlanned, days, budgetToday] = await Promise.all([
     db
       ? db
           .query<{ total: string; new_week: string; active_week: string; kits: string }>(
@@ -251,12 +254,14 @@ export async function overview(): Promise<Overview> {
     listFeedback(2000),
     redis ? redis.zcard("studyforge:reminders:next") : Promise.resolve(0),
     readStats(14),
+    budgetUsed(),
   ]);
   return {
     accounts,
     feedbackNew: feedback.items.filter((f) => f.status === "new").length,
     feedbackTotal: feedback.total,
     remindersPlanned,
+    budget: { used: budgetToday, total: DAILY_KIT_BUDGET },
     days,
   };
 }

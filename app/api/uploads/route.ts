@@ -12,6 +12,7 @@ import {
 import { type ApiErrorCode } from "@/lib/retry";
 import { checkKitAllowance, describeWait, kitCount, takeUpload } from "@/lib/visitor-limit";
 import { limitKey } from "@/lib/limit-key";
+import { BUDGET_MESSAGE, budgetLeft } from "@/lib/ai-budget";
 
 const requestSchema = z.object({
   name: z.string().min(1).max(300),
@@ -67,16 +68,22 @@ export async function POST(request: Request) {
     // Shared key only: refuse before the upload if this visitor can't generate
     // anyway, and cap upload sessions against storage abuse.
     if (!isUserKey) {
-      const id = await limitKey(request);
-      const allowance = await checkKitAllowance(id);
-      const limited = allowance.ok ? await takeUpload(id) : allowance;
+      // Nothing to upload for if today's kits are used up.
+      const budget = await budgetLeft();
+      if (!budget.ok) return jsonError(BUDGET_MESSAGE, 429, "daily_budget", budget.retryAfterSeconds);
+      const who = await limitKey(request);
+      const allowance = await checkKitAllowance(who);
+      const limited = allowance.ok ? await takeUpload(who) : allowance;
       if (!limited.ok) {
+        const wait = describeWait(limited.retryAfterSeconds);
         return jsonError(
-          allowance.ok
-            ? `Too many uploads from you this hour. Try again in ${describeWait(limited.retryAfterSeconds)}, or use your own Gemini key.`
-            : `You've generated ${kitCount(limited.limit)} this hour on the shared key. Try again in ${describeWait(limited.retryAfterSeconds)}, or use your own Gemini key.`,
+          limited.network
+            ? `Students on your network (often a whole school's Wi-Fi) have used StudyForge's hourly allowance for one network. Sign in to get your own allowance, or try again in ${wait}.`
+            : allowance.ok
+              ? `Too many uploads from you this hour. Try again in ${wait}, or use your own Gemini key.`
+              : `You've generated ${kitCount(limited.limit)} this hour on the shared key. Try again in ${wait}, or use your own Gemini key.`,
           429,
-          "visitor_limit",
+          limited.network ? "network_limit" : "visitor_limit",
           limited.retryAfterSeconds,
         );
       }

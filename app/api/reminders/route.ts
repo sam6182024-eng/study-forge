@@ -2,7 +2,8 @@ import { rejectBots } from "@/lib/bot-check";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { MAX_REMINDER_BODY_BYTES, syncSchema, unsubscribeSchema } from "@/lib/reminder-request";
 import { deleteReminder, reminderId, upsertReminder } from "@/lib/reminder-store";
-import { describeWait, takeReminder, visitorId } from "@/lib/visitor-limit";
+import { describeWait, takeReminder } from "@/lib/visitor-limit";
+import { limitKey } from "@/lib/limit-key";
 
 /**
  * Flashcard reminders.
@@ -39,7 +40,7 @@ async function readJson(request: Request): Promise<{ body: unknown } | { error: 
 }
 
 async function limited(request: Request) {
-  const allowance = await takeReminder(visitorId(request));
+  const allowance = await takeReminder(await limitKey(request));
   if (allowance.ok) return null;
   return jsonError(
     `Too many reminder changes this hour. Try again in ${describeWait(allowance.retryAfterSeconds)}.`,

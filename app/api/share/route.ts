@@ -2,7 +2,8 @@ import { rejectBots } from "@/lib/bot-check";
 import { z } from "zod";
 import { normaliseLearningPoints, storedKitSchema, upgradeStoredKit } from "@/lib/schema";
 import { isShared, saveSharedKit, shareIdFor } from "@/lib/share-store";
-import { describeWait, takeShare, visitorId } from "@/lib/visitor-limit";
+import { describeWait, takeShare } from "@/lib/visitor-limit";
+import { limitKey } from "@/lib/limit-key";
 import { countEvent } from "@/lib/stats";
 
 /** Kits are a few dozen KB; anything far bigger isn't a real kit. */
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
   try {
     // Sharing the same kit again reuses its link and doesn't count against the limit.
     if (!(await isShared(id))) {
-      const allowance = await takeShare(visitorId(request));
+      const allowance = await takeShare(await limitKey(request));
       if (!allowance.ok) {
         return jsonError(
           `You've shared a lot of kits this hour. Try again in ${describeWait(allowance.retryAfterSeconds)}.`,
