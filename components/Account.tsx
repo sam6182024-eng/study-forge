@@ -43,6 +43,7 @@ import {
   safariMayClearData,
   type PromptReason,
 } from "@/lib/sign-in-prompt";
+import { markOtherPromptShown } from "@/lib/rating-prompt";
 import { forgetLocalKits, type SavedKit } from "@/lib/store";
 import { dangerButton, ModalDialog, primaryButton, quietButton } from "./ModalDialog";
 
@@ -359,7 +360,10 @@ export function SignInPrompt({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
     return onSignInPrompt((reason) => {
-      if (!currentAccount() && !promptDismissed()) setOpen(reason);
+      if (!currentAccount() && !promptDismissed()) {
+        markOtherPromptShown();
+        setOpen(reason);
+      }
     });
   }, [enabled]);
 

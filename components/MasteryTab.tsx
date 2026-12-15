@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, Crosshair, Play, RotateCcw, Target } from "lucide-react";
 import type { LearningPoint } from "@/lib/schema";
 import {
@@ -16,6 +16,7 @@ import { Paragraphs } from "./Paragraphs";
 import { FormattedText } from "./FormattedText";
 import { LOCALE } from "@/lib/locale";
 import { noteStudied } from "@/lib/sign-in-prompt";
+import { setStudying } from "@/lib/rating-prompt";
 
 const STATUS: Record<MasteryStatus, { label: string; className: string; bar: string }> = {
   unattempted: { label: "Not started", className: "bg-surface-2 text-muted border-line", bar: "bg-surface-2" },
@@ -44,6 +45,13 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
   const mastery = saved.mastery ?? {};
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [practising, setPractising] = useState<{ pointId: string; run: number } | null>(null);
+  // No rating popup while a mini-quiz is open.
+  const quizOpen = practising !== null;
+  useEffect(() => {
+    if (!quizOpen) return;
+    setStudying(true);
+    return () => setStudying(false);
+  }, [quizOpen]);
   const [drill, setDrill] = useState<{ items: MiniQuizItem[]; run: number } | null>(null);
 
   if (points.length === 0) {

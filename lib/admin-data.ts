@@ -8,6 +8,7 @@ import { getDb } from "./db";
 import { FEEDBACK_KEY, type FeedbackEntry } from "./feedback-store";
 import { getRedis } from "./redis";
 import { readStats, type DayStats } from "./stats";
+import { summariseRatings, type RatingRecord, type RatingSummary } from "./rating-summary";
 import { budgetUsed, DAILY_KIT_BUDGET } from "./ai-budget";
 
 /* ---------------- admin log ---------------- */
@@ -153,6 +154,14 @@ export async function listFeedback(limit = 300): Promise<{ items: FeedbackItem[]
   };
 }
 
+/** Totals of the 1-5 ratings among everything kept (the newest 2,000 feedback entries). */
+export async function ratingSummary(): Promise<RatingSummary> {
+  const ratings = (await rawFeedback(2000))
+    .map((e) => e.entry)
+    .filter((e): e is FeedbackEntry & RatingRecord => e.type === "rating");
+  return summariseRatings(ratings);
+}
+
 export async function setFeedbackStatus(id: string, status: FeedbackStatus) {
   const redis = getRedis();
   if (!redis) return;
@@ -258,7 +267,8 @@ export async function overview(): Promise<Overview> {
   ]);
   return {
     accounts,
-    feedbackNew: feedback.items.filter((f) => f.status === "new").length,
+    // Ratings without a comment aren't in the to-do list, so they aren't "new" either.
+    feedbackNew: feedback.items.filter((f) => f.status === "new" && (f.type !== "rating" || f.comment)).length,
     feedbackTotal: feedback.total,
     remindersPlanned,
     budget: { used: budgetToday, total: DAILY_KIT_BUDGET },

@@ -6,9 +6,12 @@ import {
   listFeedback,
   listShares,
   overview,
+  ratingSummary,
   readLog,
   type FeedbackItem,
 } from "@/lib/admin-data";
+import type { RatingSummary } from "@/lib/rating-summary";
+import { LOCALE } from "@/lib/locale";
 import { blockAccount, markFeedback, removeAccount, removeFeedback, takeDownShare, unblockAccount } from "@/app/admin/actions";
 import { ConfirmSubmit, LocalTime, SubmitButton } from "./AdminControls";
 import { KitsChart } from "./KitsChart";
@@ -338,7 +341,9 @@ const MOODS: Record<string, string> = { love: "Loving it", ok: "It's OK", frustr
 const STATUS_LABEL = { new: "New", read: "Read", handled: "Handled" } as const;
 
 export async function FeedbackSection({ show }: { show: string }) {
-  const { items, total } = await listFeedback(500);
+  const [{ items: all, total }, ratings] = await Promise.all([listFeedback(500), ratingSummary()]);
+  // A rating without a comment has nothing to read or handle: it only counts in the summary.
+  const items = all.filter((f) => f.type !== "rating" || f.comment);
   const filter = FILTERS.some((f) => f.id === show) ? show : "open";
   const visible = items.filter((f) =>
     filter === "all" ? true : filter === "open" ? f.status !== "handled" : f.status === filter,
@@ -351,7 +356,9 @@ export async function FeedbackSection({ show }: { show: string }) {
   };
   return (
     <section aria-labelledby="feedback-title">
-      <h2 id="feedback-title" className="text-xl font-semibold">
+      <RatingsPanel summary={ratings} />
+
+      <h2 id="feedback-title" className="mt-8 text-xl font-semibold">
         Feedback and problem reports <span className="text-base font-normal text-muted">({total})</span>
       </h2>
       <nav aria-label="Filter feedback" className="mt-3 flex flex-wrap gap-2">
@@ -382,11 +389,108 @@ export async function FeedbackSection({ show }: { show: string }) {
   );
 }
 
+const ACTIVITY_LABEL = { flashcards: "after flashcards", exam: "after a practice exam" } as const;
+const oneDecimal = (n: number | null) => (n === null ? "–" : n.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+
+/** The 1-5 ratings from the "How helpful was StudyForge?" popup, at a glance. */
+function RatingsPanel({ summary }: { summary: RatingSummary }) {
+  const most = Math.max(1, ...summary.distribution);
+  return (
+    <div aria-labelledby="ratings-title">
+      <h2 id="ratings-title" className="text-xl font-semibold">
+        Student ratings
+      </h2>
+      {summary.total === 0 ? (
+        <p className={`${card} mt-3 p-6 text-muted`}>No ratings yet. Students are asked after their first study session.</p>
+      ) : (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className={`${card} p-4`}>
+            <dl className="grid grid-cols-3 gap-3">
+              <div>
+                <dt className="text-sm text-muted">Ratings</dt>
+                <dd className="text-2xl font-semibold tabular-nums">{summary.total}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted">Average</dt>
+                <dd className="text-2xl font-semibold tabular-nums">
+                  {oneDecimal(summary.average)}
+                  <span className="text-sm font-normal text-muted"> / 5</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted">Students</dt>
+                <dd className="text-2xl font-semibold tabular-nums">{summary.students}</dd>
+              </div>
+            </dl>
+            <p className="mt-1 text-xs text-muted">
+              {summary.byActivity.flashcards} after flashcards · {summary.byActivity.exam} after a practice exam
+            </p>
+            <ul aria-label="Ratings from 5 down to 1" className="mt-4 grid gap-1.5">
+              {[5, 4, 3, 2, 1].map((n) => {
+                const count = summary.distribution[n - 1];
+                return (
+                  <li key={n} className="grid grid-cols-[1.5rem_1fr_2.5rem] items-center gap-2 text-sm">
+                    <span className="tabular-nums text-muted">{n}</span>
+                    <span className="h-2 overflow-hidden rounded-full bg-surface-2">
+                      <span className="block h-full rounded-full bg-accent" style={{ width: `${(count / most) * 100}%` }} />
+                    </span>
+                    <span className="text-end tabular-nums">{count}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className={`${card} p-4`}>
+            <h3 className="text-sm font-medium">By week</h3>
+            <table className="mt-2 w-full text-sm">
+              <thead>
+                <tr className="text-start text-muted">
+                  <th scope="col" className="py-1 text-start font-normal">Week of</th>
+                  <th scope="col" className="py-1 text-end font-normal">Ratings</th>
+                  <th scope="col" className="py-1 text-end font-normal">Average</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.trend.map((w) => (
+                  <tr key={w.start} className="border-t border-line">
+                    <td className="py-1">
+                      {new Date(`${w.start}T00:00:00Z`).toLocaleDateString(LOCALE, { day: "numeric", month: "short", timeZone: "UTC" })}
+                    </td>
+                    <td className="py-1 text-end tabular-nums">{w.count}</td>
+                    <td className="py-1 text-end tabular-nums">{oneDecimal(w.average)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {summary.recentComments.length > 0 && (
+            <div className={`${card} p-4 md:col-span-2`}>
+              <h3 className="text-sm font-medium">Recent comments</h3>
+              <ul className="mt-2 grid gap-3">
+                {summary.recentComments.map((r, i) => (
+                  <li key={i} className="text-sm">
+                    <p className="whitespace-pre-wrap">{r.comment}</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {r.rating}/5 · {ACTIVITY_LABEL[r.activity]} · <LocalTime iso={r.at} />
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FeedbackCard({ item }: { item: FeedbackItem }) {
   const heading =
     item.type === "feedback"
       ? `Feedback${item.mood ? ` · ${MOODS[item.mood]}` : ""}`
-      : `Problem report · ${REASONS[item.reason] ?? item.reason}`;
+      : item.type === "rating"
+        ? `Rating · ${item.rating}/5 · ${ACTIVITY_LABEL[item.activity]}`
+        : `Problem report · ${REASONS[item.reason] ?? item.reason}`;
   return (
     <li className={`${card} p-4 ${item.status === "new" ? "border-l-4 border-l-accent" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -398,6 +502,8 @@ function FeedbackCard({ item }: { item: FeedbackItem }) {
 
       {item.type === "feedback" ? (
         <p className="mt-2 whitespace-pre-wrap">{item.message}</p>
+      ) : item.type === "rating" ? (
+        <p className="mt-2 whitespace-pre-wrap">{item.comment}</p>
       ) : (
         <div className="mt-2 grid gap-1.5 text-sm">
           <p>

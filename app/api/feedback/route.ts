@@ -1,6 +1,6 @@
 import { rejectBots } from "@/lib/bot-check";
 import { feedbackRequestSchema } from "@/lib/feedback-events";
-import { saveFeedback } from "@/lib/feedback-store";
+import { anonymousStudent, saveFeedback } from "@/lib/feedback-store";
 import { countEvent } from "@/lib/stats";
 import { describeWait, takeFeedback } from "@/lib/visitor-limit";
 import { limitKey } from "@/lib/limit-key";
@@ -14,7 +14,7 @@ function jsonError(error: string, status: number, retryAfterSeconds: number | nu
   );
 }
 
-/** Stores a Feedback message or a report about a wrong or confusing card or question. */
+/** Stores a Feedback message, a 1-5 rating, or a report about a wrong or confusing card or question. */
 export async function POST(request: Request) {
   const bot = await rejectBots();
   if (bot) return bot;
@@ -31,7 +31,8 @@ export async function POST(request: Request) {
   const parsed = feedbackRequestSchema.safeParse(body);
   if (!parsed.success) return jsonError("That message couldn't be read. Please try again.", 400);
 
-  const allowance = await takeFeedback(await limitKey(request));
+  const identity = await limitKey(request);
+  const allowance = await takeFeedback(identity);
   if (!allowance.ok) {
     return jsonError(
       `Thanks for all the feedback! You can send more in ${describeWait(allowance.retryAfterSeconds)}.`,
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await saveFeedback(parsed.data);
+    await saveFeedback(parsed.data, parsed.data.type === "rating" ? anonymousStudent(identity.id) : undefined);
     void countEvent("feedback");
   } catch (error) {
     console.error("[feedback]", error instanceof Error ? error.message : error);

@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { ArrowLeft } from "lucide-react";
 import { recordQuizResults, removeQuestion, resolveMissed } from "@/lib/store";
 import { noteStudied } from "@/lib/sign-in-prompt";
+import { noteRatingActivity, requestRatingPrompt } from "@/lib/rating-prompt";
 import { mockQuestions, MOCK_SIZES, pickBalanced, resultsByKit, splitMockId, type MockQuestion } from "@/lib/mock-exam";
 import { shortDate, untilText, type ExamGroup } from "@/lib/exam-plan";
 import { daysBetween, useToday } from "@/lib/srs";
@@ -29,6 +30,8 @@ const MOCK_RECORD: ExamRecord = {
     const parts = resultsByKit(final.map(asMock), answers);
     recordQuizResults(parts);
     noteStudied(parts.map((p) => p.kitId));
+    noteRatingActivity("exam", []);
+    requestRatingPrompt(2500);
   },
   retake: (attemptedIds, stillMissedIds) => {
     const still = idsByKit(stillMissedIds);

@@ -13,7 +13,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
-import { recordQuizResult, removeQuestion, resolveMissed, type ExamAttempt } from "@/lib/store";
+import { readHistory, recordQuizResult, removeQuestion, resolveMissed, type ExamAttempt } from "@/lib/store";
+import { noteRatingActivity, requestRatingPrompt, setStudying } from "@/lib/rating-prompt";
 import { noteStudied } from "@/lib/sign-in-prompt";
 import { topicScores, type WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
@@ -44,6 +45,9 @@ function kitRecord(kitId: string): ExamRecord {
         topics: topicScores(final, answers),
       });
       noteStudied([kitId]);
+      noteRatingActivity("exam", readHistory().find((k) => k.id === kitId)?.sourceNames ?? []);
+      // After the score has had a moment on screen.
+      requestRatingPrompt(2500);
     },
     retake: (attemptedIds, stillMissedIds) => resolveMissed(kitId, attemptedIds, stillMissedIds),
     remove: (questionId) => removeQuestion(kitId, questionId),
@@ -189,6 +193,14 @@ export function QuizTab({
   const [onlyMissed, setOnlyMissed] = useState(true);
   const topRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+
+  // No rating popup while an exam is under way.
+  const inExam = pool !== null && !finished;
+  useEffect(() => {
+    if (!inExam) return;
+    setStudying(true);
+    return () => setStudying(false);
+  }, [inExam]);
 
   const q = pool?.[current];
   const selected = q ? answers[q.id] : undefined;

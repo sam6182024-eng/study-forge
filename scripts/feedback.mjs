@@ -2,6 +2,7 @@
 //   npm run feedback            -> latest 30
 //   npm run feedback -- 100     -> latest 100
 //   npm run feedback -- reports -> only reports (wrong or confusing cards and questions)
+//   npm run feedback -- ratings -> only 1-5 ratings from the "How helpful was StudyForge?" popup
 import { Redis } from "@upstash/redis";
 
 const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
@@ -13,7 +14,13 @@ if (!url || !token) {
 
 const args = process.argv.slice(2);
 const count = Number(args.find((a) => /^\d+$/.test(a)) ?? 30);
-const only = args.includes("reports") ? "report" : args.includes("messages") ? "feedback" : null;
+const only = args.includes("reports")
+  ? "report"
+  : args.includes("messages")
+    ? "feedback"
+    : args.includes("ratings")
+      ? "rating"
+      : null;
 
 const redis = new Redis({ url, token });
 const total = await redis.llen("studyforge:feedback");
@@ -29,6 +36,9 @@ for (const e of entries) {
   if (e.type === "feedback") {
     console.log(`[${when(e.at)}] FEEDBACK${e.mood ? ` (${MOODS[e.mood]})` : ""}`);
     console.log(`  ${e.message.replace(/\n/g, "\n  ")}\n`);
+  } else if (e.type === "rating") {
+    console.log(`[${when(e.at)}] RATING ${e.rating}/5 after ${e.activity === "exam" ? "a practice exam" : "flashcards"}`);
+    console.log(e.comment ? `  ${e.comment.replace(/\n/g, "\n  ")}\n` : "");
   } else {
     console.log(`[${when(e.at)}] REPORT: ${REASONS[e.reason]} in "${e.kitTitle}"`);
     if (e.item.kind === "card") {

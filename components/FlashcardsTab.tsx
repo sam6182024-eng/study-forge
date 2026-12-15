@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Flashcard } from "@/lib/schema";
 import { recordCardReview, removeFlashcard, toggleReview, type SavedKit } from "@/lib/store";
+import { noteRatingActivity, requestRatingPrompt, setStudying } from "@/lib/rating-prompt";
 import { ReportProblem } from "./ReportProblem";
 import { FormattedText } from "./FormattedText";
 import {
@@ -179,13 +180,26 @@ function DueSession({
     (rating: Rating) => {
       if (!card) return;
       recordCardReview(saved.id, card.id, rating);
+      noteRatingActivity("flashcards", saved.sourceNames);
       setReviewed((n) => n + 1);
       setFlipped(false);
       // "Again" comes back at the end of this session; the others are done for now.
       setQueue((q) => (rating === "again" ? [...q.slice(1), q[0]] : q.slice(1)));
     },
-    [card, saved.id],
+    [card, saved.id, saved.sourceNames],
   );
+
+  // No rating popup while cards are on screen; a finished session is a good pause to ask.
+  const inSession = Boolean(card);
+  useEffect(() => {
+    if (!inSession) return;
+    setStudying(true);
+    return () => setStudying(false);
+  }, [inSession]);
+  const sessionDone = !card && reviewed > 0;
+  useEffect(() => {
+    if (sessionDone) requestRatingPrompt(1500);
+  }, [sessionDone]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

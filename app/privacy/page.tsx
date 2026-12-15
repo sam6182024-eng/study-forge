@@ -123,7 +123,10 @@ export default function PrivacyPage() {
       <h2>Feedback and problem reports</h2>
       <p>
         Feedback messages are stored without your IP address. A problem report includes the kit&apos;s title and the
-        flashcard or question you flagged. Please don&apos;t put personal details in feedback.
+        flashcard or question you flagged. If you rate StudyForge after studying, the rating, any comment and
+        whether you&apos;d just used flashcards or a practice exam are stored with a short anonymous code (not your
+        name, email or IP address), so we can tell how many different students rated. Please don&apos;t put personal
+        details in feedback.
       </p>
 
       <h2>Where it runs</h2>

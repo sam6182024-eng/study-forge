@@ -1,8 +1,18 @@
-import type { FeedbackRequest } from "./feedback-events";
+import type { FeedbackInput } from "./feedback-events";
 import { deviceHeaders } from "./device-id";
 
-/** Sends a Feedback message or problem report. Throws an Error with a readable message. */
-export async function sendFeedback(request: FeedbackRequest) {
+/** A failed send. `retryable` is false when the server read it and refused it (sending again won't help). */
+export class FeedbackError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Sends a Feedback message, rating or problem report. Throws a FeedbackError with a readable message. */
+export async function sendFeedback(request: FeedbackInput) {
   let res: Response;
   try {
     res = await fetch("/api/feedback", {
@@ -11,10 +21,13 @@ export async function sendFeedback(request: FeedbackRequest) {
       body: JSON.stringify(request),
     });
   } catch {
-    throw new Error("Couldn't reach StudyForge. Check your connection and try again.");
+    throw new FeedbackError("Couldn't reach StudyForge. Check your connection and try again.", true);
   }
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(data?.error ?? "Couldn't send that right now. Please try again.");
+    throw new FeedbackError(
+      data?.error ?? "Couldn't send that right now. Please try again.",
+      res.status === 429 || res.status >= 500,
+    );
   }
 }

@@ -39,6 +39,7 @@ import { HeroCopy, LandingSections, StickyCta } from "./Landing";
 import { showToast } from "./Toast";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
 import { FeedbackButton } from "./FeedbackDialog";
+import { RatingPrompt } from "./RatingPrompt";
 import { SiteFooter } from "./InfoPage";
 import { InstallButton, OfflineBanner } from "./AppShell";
 import { TodayPanel } from "./TodayPanel";
@@ -591,6 +592,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
       <OfflineBanner />
       <AccountSession enabled={accounts} history={history} />
       <SignInPrompt enabled={accounts} />
+      <RatingPrompt />
       <SignInDialog open={signingIn} onClose={() => setSigningIn(false)} />
       {firstVisit ? (
         <main id="main" className="first-visit-only flex-1">
