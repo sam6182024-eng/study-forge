@@ -84,6 +84,8 @@ export type SavedKit = {
   updatedAt?: number;
   /** The test this kit is being studied for, if the student planned one. */
   exam?: KitExam;
+  /** Its exam and mastery answers couldn't be double-checked when it was made (see lib/ai/verify.ts). */
+  unchecked?: true;
 };
 
 export const MASTERY_THRESHOLD = 80;
@@ -243,7 +245,7 @@ export function savedCopyOf(history: SavedKit[], kit: StudyKit): SavedKit | unde
  * Adds a kit to this browser. Throws KitLimitError at MAX_HISTORY kits, or StorageFullError if
  * the browser has no room; nothing already saved is touched either way.
  */
-export function saveKit(kit: StudyKit, sourceNames: string[]): SavedKit {
+export function saveKit(kit: StudyKit, sourceNames: string[], { unchecked = false } = {}): SavedKit {
   const history = readHistory();
   if (history.length >= MAX_HISTORY) throw new KitLimitError();
   const own = !sourceNames.includes(SAMPLE_SOURCE);
@@ -253,6 +255,7 @@ export function saveKit(kit: StudyKit, sourceNames: string[]): SavedKit {
     sourceNames,
     kit,
     review: [],
+    ...(unchecked ? { unchecked: true as const } : {}),
   };
   if (!writeHistory([entry, ...history])) throw new StorageFullError();
   if (own) {

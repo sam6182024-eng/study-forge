@@ -45,7 +45,7 @@ import { limitKey } from "@/lib/limit-key";
 import { countEvent, countModel } from "@/lib/stats";
 import { filesCacheKey, getCachedKit, setCachedKit, textCacheKey } from "@/lib/kit-cache";
 import { filesPrompt, instructionsFor, textPrompt } from "@/lib/ai/prompt";
-import { checkKit } from "@/lib/ai/verify";
+import { checkKit, type CheckResult } from "@/lib/ai/verify";
 import {
   checkerModels,
   ClientGoneError,
@@ -128,9 +128,16 @@ function jsonError(
   });
 }
 
-function kitResponse(kit: StudyKit, cached: boolean) {
+/** `unchecked`: no model could double-check the answers, so the student is told (see lib/ai/verify.ts). */
+function kitResponse(kit: StudyKit, cached: boolean, unchecked = false) {
   void countEvent("kits");
-  return Response.json({ kit, cached });
+  return Response.json(unchecked ? { kit, cached, unchecked } : { kit, cached });
+}
+
+/** Counts how a kit's answer check went, for the admin overview. */
+function countCheck(result: CheckResult) {
+  void countEvent(result.checkedBy === "other" ? "checks_other" : result.checkedBy === "same" ? "checks_self" : "checks_failed");
+  if (result.attempts) void countEvent("check_calls", result.attempts);
 }
 
 const BUSY_MESSAGE =
@@ -272,20 +279,25 @@ async function generateFromText(request: Request, input: z.infer<typeof textRequ
       void countModel(model, { made: true });
       // A second Gemini model double-checks every answer (see lib/ai/verify.ts).
       const checkKey = userKey ?? process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-      if (!checkKey) return kit;
+      if (!checkKey) {
+        checked = false;
+        return { kit, unchecked: true };
+      }
       hooks.onChecking?.(kit);
       const result = await checkKit(kit, {
         models: checkerModels(checkKey, model),
         source: [{ type: "text", text: input.text }],
         signal: request.signal,
+        writtenBy: model,
       });
+      countCheck(result);
       checked = result.checked;
-      return result.kit;
+      return { kit: result.kit, unchecked: !result.checked };
     },
     async (outcome) => {
-      // Only kits actually delivered count against the visitor's allowance.
-      if (outcome.ok && checked) await setCachedKit(hash, outcome.kit);
-      else await refund?.();
+      // Only kits actually delivered count against the visitor's allowance; only checked ones are cached.
+      if (!outcome.ok) await refund?.();
+      else if (checked) await setCachedKit(hash, outcome.kit);
     },
   );
 }
@@ -421,9 +433,11 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
         models: checkerModels(activeKey, model),
         source: fileParts,
         signal: request.signal,
+        writtenBy: model,
       });
+      countCheck(result);
       checked = result.checked;
-      return result.kit;
+      return { kit: result.kit, unchecked: !result.checked };
     },
     async (outcome) => {
       if (outcome.ok) {
@@ -550,7 +564,7 @@ function errorResponse(error: unknown) {
 
 /* ---------------- streaming ---------------- */
 
-type Outcome = { ok: true; kit: StudyKit } | { ok: false; error: unknown };
+type Outcome = { ok: true; kit: StudyKit; unchecked: boolean } | { ok: false; error: unknown };
 
 /** Partial previews are sent at most this often; each one repeats the summary so far. */
 const PREVIEW_INTERVAL_MS = 300;
@@ -565,7 +579,7 @@ const PREVIEW_INTERVAL_MS = 300;
 async function streamedKit(
   request: Request,
   detailLevel: DetailLevel,
-  produce: (hooks: GenerateHooks) => Promise<StudyKit>,
+  produce: (hooks: GenerateHooks) => Promise<{ kit: StudyKit; unchecked: boolean }>,
   finish: (outcome: Outcome) => Promise<void>,
 ): Promise<Response> {
   const encoder = new TextEncoder();
@@ -631,7 +645,7 @@ async function streamedKit(
   };
 
   const job: Promise<Outcome> = produce(hooks).then(
-    (kit) => ({ ok: true, kit }),
+    ({ kit, unchecked }) => ({ ok: true, kit, unchecked }),
     (error: unknown) => ({ ok: false, error }),
   );
   const settle = async (outcome: Outcome) => {
@@ -648,7 +662,7 @@ async function streamedKit(
   if (first) {
     // Settled before anything was streamed: answer with plain JSON.
     await settle(first);
-    return first.ok ? kitResponse(first.kit, false) : errorResponse(first.error);
+    return first.ok ? kitResponse(first.kit, false, first.unchecked) : errorResponse(first.error);
   }
 
   const stream = new ReadableStream<Uint8Array>({
@@ -658,7 +672,7 @@ async function streamedKit(
       void job.then(async (outcome) => {
         clearTimeout(timer);
         if (outcome.ok) {
-          write({ type: "kit", kit: outcome.kit, cached: false });
+          write({ type: "kit", kit: outcome.kit, cached: false, ...(outcome.unchecked ? { unchecked: true } : {}) });
         } else {
           const res = errorResponse(outcome.error);
           const body = (await res.json()) as ErrorBody;

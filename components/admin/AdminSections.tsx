@@ -58,6 +58,11 @@ export async function OverviewSection() {
   const settled = data.days.slice(0, Math.max(0, data.days.length - SETTLED_AGE));
   const started = sum(settled.map((d) => d.started));
   const cameBack = sum(settled.map((d) => d.came_back));
+  // How the answer check went on fresh kits in the last 7 days (see lib/ai/verify.ts).
+  const checksOther = sum(week.map((d) => d.checks_other));
+  const checksSelf = sum(week.map((d) => d.checks_self));
+  const checksFailed = sum(week.map((d) => d.checks_failed));
+  const checksAll = checksOther + checksSelf + checksFailed;
   return (
     <section aria-labelledby="overview-title">
       <h2 id="overview-title" className="sr-only">
@@ -100,6 +105,15 @@ export async function OverviewSection() {
           label="Today's kit budget"
           value={`${data.budget.used} / ${data.budget.total}`}
           note={`${sum(week.map((d) => d.budget_hits))} kits refused in the last 7 days. Resets at midnight Pacific.`}
+        />
+        <Tile
+          label="Answers double-checked"
+          value={checksAll ? percent(checksOther + checksSelf, checksAll) : "–"}
+          note={
+            checksAll
+              ? `Last 7 days: ${checksOther} by the second model, ${checksSelf} by the writer only, ${checksFailed} not checked (${sum(week.map((d) => d.check_calls))} checker calls)`
+              : "No fresh kits checked in the last 7 days"
+          }
         />
       </div>
 

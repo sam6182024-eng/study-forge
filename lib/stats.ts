@@ -19,6 +19,12 @@ export const STAT_EVENTS = [
   // week: counted on the day they started (see lib/came-back.ts).
   "started",
   "came_back",
+  // How each fresh kit's answer check went (see lib/ai/verify.ts): by the model that didn't write
+  // it, by the writer itself (the other stayed busy), or not at all; and the calls it took.
+  "checks_other",
+  "checks_self",
+  "checks_failed",
+  "check_calls",
 ] as const;
 export type StatEvent = (typeof STAT_EVENTS)[number];
 

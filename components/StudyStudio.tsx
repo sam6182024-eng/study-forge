@@ -257,7 +257,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
       autoRetries.current = 0;
       let entry: ReturnType<typeof saveKit>;
       try {
-        entry = saveKit(result.kit, names);
+        entry = saveKit(result.kit, names, { unchecked: result.unchecked });
       } catch (saveError) {
         // No room to keep it: hand the student the kit as a file rather than lose it.
         exportKitJson(result.kit);
@@ -266,7 +266,11 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         );
         return;
       }
-      showToast("Your study kit is ready. It's saved in this browser, under History.");
+      showToast(
+        result.unchecked
+          ? "Your study kit is ready, but its answers couldn't be double-checked. It's saved in this browser, under History."
+          : "Your study kit is ready. It's saved in this browser, under History.",
+      );
       // A second kit is when signing in (to keep them all on every device) starts to matter.
       // The sample kit doesn't count: this is the student's second kit of their own.
       if (readHistory().filter((k) => !k.sourceNames.includes(SAMPLE_SOURCE)).length >= 2) requestSignInPrompt("second-kit");

@@ -18,7 +18,7 @@ export type KitStreamEvent =
   | { type: "preview"; preview: KitPreview }
   /** The provider failed partway: the preview so far is discarded. */
   | { type: "reset" }
-  | { type: "kit"; kit: unknown; cached: boolean }
+  | { type: "kit"; kit: unknown; cached: boolean; unchecked?: boolean }
   | { type: "error"; status: number; error: string; code?: string; retryAfterSeconds?: number | null };
 
 export const KIT_STREAM_TYPE = "application/x-ndjson";

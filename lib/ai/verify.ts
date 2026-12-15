@@ -9,9 +9,12 @@
  * dropped. Questions the checker finds ambiguous (no right option, or more than one) go too.
  *
  * The check never blocks a kit: if it fails, times out or looks unreliable, the kit is kept
- * as it was. Flashcards are free text, so they aren't checked here.
+ * as it was, and the result says it wasn't checked so the student can be told. Google's "busy"
+ * answers (503, 429 per minute) usually clear in seconds, so each model is tried again a couple of
+ * times before the next one takes over. A refused request costs nothing, so retries add no spend.
+ * Flashcards are free text, so they aren't checked here.
  */
-import { generateText, Output, type FilePart, type LanguageModel, type TextPart } from "ai";
+import { APICallError, generateText, Output, type FilePart, type LanguageModel, type TextPart } from "ai";
 import { z } from "zod";
 import type { StudyKit } from "@/lib/schema";
 
@@ -21,8 +24,14 @@ const LETTERS = "ABCDEF";
 export const MIN_CHECKED_QUIZ = 5;
 /** Disagreeing on more than this share of questions means the checker, not the kit, is off. */
 const MAX_DROP_SHARE = 0.34;
-/** The check gets this long; a slow checker shouldn't hold the kit back much. */
-const CHECK_TIMEOUT_MS = 40_000;
+/** The check gets this long in all, retries included; a slow checker shouldn't hold the kit back much. */
+const CHECK_TIMEOUT_MS = 60_000;
+/** Tries per model when Google says it's busy: the first, then two retries. */
+export const CHECK_ATTEMPTS_PER_MODEL = 3;
+/** Waits before the retries (ms), with a little jitter so a class's kits don't retry in step. */
+const RETRY_DELAYS_MS = [2_000, 5_000];
+/** A retry is only started with at least this much of the time left (a check takes about 9s). */
+const MIN_TIME_FOR_ATTEMPT_MS = 12_000;
 
 export type CheckItem = { key: string; question: string; options: string[]; correctIndex: number };
 
@@ -44,10 +53,20 @@ export function checkItems(kit: StudyKit): CheckItem[] {
 /** The checker's answer to one question: an option index, or null for "no single right option". */
 export type Verdict = { key: string; answer: number | null };
 
+/**
+ * Who checked the kit: "other" is the independent second opinion (the model that didn't write it),
+ * "same" is the writer checking its own questions afresh (when the other model stayed busy), and
+ * null means no model could check it.
+ */
+export type CheckedBy = "other" | "same" | null;
+
 export type CheckResult = {
   kit: StudyKit;
   /** False when no model could check the kit (busy, failed or too slow): it comes back as written. */
   checked: boolean;
+  checkedBy?: CheckedBy;
+  /** Calls made to check it, including the ones that failed (for the stats). */
+  attempts?: number;
   /** Keys of the questions removed. */
   dropped: string[];
   /** Why nothing was removed even though the checker disagreed, if that happened. */
@@ -131,29 +150,76 @@ export function letterIndex(answer: string, optionCount: number): number | null 
 }
 
 /**
+ * Whether a failed check is worth trying again on the same model: Google is busy (503, 500, 502,
+ * 504) or a per-minute limit was hit (429). A used-up daily quota isn't: it lasts until midnight
+ * Pacific. Nor is a bad answer, a rejected key or a timeout.
+ */
+export function isTemporaryCheckError(error: unknown): boolean {
+  if (!APICallError.isInstance(error)) return false;
+  const status = error.statusCode ?? 0;
+  if (status === 429) return !/PerDay/i.test(`${error.responseBody ?? ""} ${error.message}`);
+  return [500, 502, 503, 504].includes(status);
+}
+
+type CheckOptions = {
+  /** The other model first (independent), then the one that wrote the kit. */
+  models: LanguageModel[];
+  source: (TextPart | FilePart)[];
+  signal?: AbortSignal;
+  /** The model that wrote the kit, to tell an independent check from a self-check. */
+  writtenBy?: string;
+  /** For tests: how to wait between retries. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+};
+
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
+}
+
+/**
  * Asks the first of `models` that responds to answer the kit's questions from `source` (the
- * notes: text, or the uploaded files) and drops the ones it disagrees with. A model that's busy or
- * fails hands over to the next, within one overall time limit. Never throws: on any failure the
- * kit comes back unchanged.
+ * notes: text, or the uploaded files) and drops the ones it disagrees with. A model that's busy is
+ * tried again (up to CHECK_ATTEMPTS_PER_MODEL times), then hands over to the next, all within one
+ * overall time limit. Never throws: on any failure the kit comes back unchanged, marked unchecked.
  */
 export async function checkKit(
   kit: StudyKit,
-  { models, source, signal }: { models: LanguageModel[]; source: (TextPart | FilePart)[]; signal?: AbortSignal },
+  { models, source, signal, writtenBy, sleep = wait }: CheckOptions,
 ): Promise<CheckResult> {
   const items = checkItems(kit);
-  if (items.length === 0) return { kit, checked: true, dropped: [] };
+  if (items.length === 0) return { kit, checked: true, checkedBy: "other", attempts: 0, dropped: [] };
   const started = Date.now();
   const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
   const abortSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let attempts = 0;
   for (const model of models) {
-    const result = await checkWith(model, kit, items, source, abortSignal, started);
-    if (result) return result;
+    for (let attempt = 1; attempt <= CHECK_ATTEMPTS_PER_MODEL; attempt++) {
+      attempts++;
+      const outcome = await checkWith(model, kit, items, source, abortSignal, started);
+      if (outcome.result) {
+        const checkedBy: CheckedBy = modelName(model) === writtenBy ? "same" : "other";
+        return { ...outcome.result, checkedBy, attempts };
+      }
+      if (abortSignal.aborted || !isTemporaryCheckError(outcome.error)) break;
+      if (attempt === CHECK_ATTEMPTS_PER_MODEL) break;
+      const delay = RETRY_DELAYS_MS[attempt - 1] * (0.8 + Math.random() * 0.4);
+      if (CHECK_TIMEOUT_MS - (Date.now() - started) < delay + MIN_TIME_FOR_ATTEMPT_MS) break;
+      await sleep(delay, abortSignal);
+      if (abortSignal.aborted) break;
+    }
     if (abortSignal.aborted) break;
   }
-  return { kit, checked: false, dropped: [] };
+  console.warn(`[check] not checked after ${attempts} attempt(s) in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  return { kit, checked: false, checkedBy: null, attempts, dropped: [] };
 }
 
-/** One model's check, or null if it failed (logged). */
+const modelName = (model: LanguageModel) => (typeof model === "string" ? model : model.modelId);
+
+/** One model's check: the result, or the error it failed with (logged). */
 async function checkWith(
   model: LanguageModel,
   kit: StudyKit,
@@ -161,8 +227,8 @@ async function checkWith(
   source: (TextPart | FilePart)[],
   abortSignal: AbortSignal,
   started: number,
-): Promise<CheckResult | null> {
-  const name = typeof model === "string" ? model : model.modelId;
+): Promise<{ result: CheckResult; error?: undefined } | { result?: undefined; error: unknown }> {
+  const name = modelName(model);
   try {
     const { output } = await generateText({
       model,
@@ -194,10 +260,11 @@ async function checkWith(
       `[check] ${name}: ${verdicts.length}/${items.length} answered in ${((Date.now() - started) / 1000).toFixed(1)}s,` +
         ` dropped ${result.dropped.length}${result.kept ? ` (kept all: ${result.kept})` : ""}`,
     );
-    return result;
+    return { result };
   } catch (error) {
-    // Message only: request details can include the notes.
-    console.warn(`[check] ${name} failed:`, error instanceof Error ? `${error.name}: ${error.message}` : error);
-    return null;
+    // Message and status only: request details can include the notes.
+    const status = APICallError.isInstance(error) && error.statusCode ? `${error.statusCode} ` : "";
+    console.warn(`[check] ${name} failed: ${status}`, error instanceof Error ? `${error.name}: ${error.message}` : error);
+    return { error };
   }
 }

@@ -10,6 +10,7 @@ import {
   ListChecks,
   LoaderCircle,
   MessageCircleQuestion,
+  MessageSquareWarning,
   RotateCcw,
   Target,
 } from "lucide-react";
@@ -148,6 +149,18 @@ export function Workspace({
             />
           </div>
         </div>
+        {saved.unchecked && (
+          <div className="mt-4 flex items-start gap-3 rounded-xl border border-warn/40 bg-warn-soft px-4 py-3 text-sm print:hidden">
+            <MessageSquareWarning className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+            <p className="min-w-0">
+              <span className="font-medium">These answers weren&apos;t double-checked.</span>{" "}
+              <span className="text-muted">
+                The answer checker was too busy when this kit was made, so an exam or mastery answer could be wrong. If one
+                looks wrong, tap Report a problem under it.
+              </span>
+            </p>
+          </div>
+        )}
         {saved.sourceNames.includes(SAMPLE_SOURCE) && onCreate ? (
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-accent/30 bg-accent-soft/50 px-4 py-3 print:hidden">
             <FlaskConical className="size-5 shrink-0 text-accent" aria-hidden />

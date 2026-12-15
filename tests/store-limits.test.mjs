@@ -51,6 +51,14 @@ test("saving one of the student's own kits asks the browser to keep the data", (
   assert.equal(persistCalls, 1, "once per visit");
 });
 
+test("a kit whose answers couldn't be checked keeps that note; a checked one has none", () => {
+  const unchecked = store.saveKit(SAMPLE_KIT, ["notes.txt"], { unchecked: true });
+  const checked = store.saveKit(SAMPLE_KIT, ["more.txt"]);
+  const saved = store.readHistory();
+  assert.equal(saved.find((k) => k.id === unchecked.id).unchecked, true);
+  assert.equal("unchecked" in saved.find((k) => k.id === checked.id), false);
+});
+
 test("saving keeps every kit, past the old limit of 30", () => {
   for (let i = 0; i < 40; i++) store.saveKit(SAMPLE_KIT, [`notes-${i}.txt`]);
   assert.equal(store.readHistory().length, 40);

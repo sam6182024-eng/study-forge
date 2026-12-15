@@ -151,7 +151,8 @@ export async function discardUploads(
   }
 }
 
-export type GeneratedKit = { kit: StudyKit; cached: boolean };
+/** `unchecked`: the answer checker couldn't run, so the student is told the answers weren't double-checked. */
+export type GeneratedKit = { kit: StudyKit; cached: boolean; unchecked: boolean };
 
 /** Receives the kit as it's written; null means start over (the server switched provider). */
 export type PreviewHandler = (preview: KitPreview | null) => void;
@@ -176,7 +177,8 @@ async function readKitStream(body: ReadableStream<Uint8Array>, onPreview?: Previ
         const event = JSON.parse(line) as KitStreamEvent;
         if (event.type === "preview") onPreview?.(event.preview);
         else if (event.type === "reset") onPreview?.(null);
-        else if (event.type === "kit") return { kit: event.kit as StudyKit, cached: event.cached === true };
+        else if (event.type === "kit")
+          return { kit: event.kit as StudyKit, cached: event.cached === true, unchecked: event.unchecked === true };
         else if (event.type === "error") {
           throw new ApiError(
             event.error,
@@ -212,9 +214,9 @@ async function postGenerate(payload: object, userKey: string | null, onPreview?:
     return readKitStream(res.body, onPreview);
   }
   // Cache hits, and kits that finished before streaming started, come back whole.
-  const json = (await res.json().catch(() => null)) as { kit?: StudyKit; cached?: boolean } | null;
+  const json = (await res.json().catch(() => null)) as { kit?: StudyKit; cached?: boolean; unchecked?: boolean } | null;
   if (!json?.kit) throw new ApiError("Your kit didn't arrive. Please try again.", 502, "other", null);
-  return { kit: json.kit, cached: json.cached === true };
+  return { kit: json.kit, cached: json.cached === true, unchecked: json.unchecked === true };
 }
 
 /** How the kit should be made: detail level, plus any style and focus. */
