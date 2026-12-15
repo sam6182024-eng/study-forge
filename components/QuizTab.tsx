@@ -149,6 +149,7 @@ export function QuizTab({
   startWith,
   reportable = true,
   shortcuts = true,
+  notSaved,
 }: {
   kitId: string | null;
   kitTitle: string;
@@ -173,6 +174,8 @@ export function QuizTab({
   reportable?: boolean;
   /** Keys 1–6 / A–F answer and Enter moves on (off on the home page, where the exam is a preview). */
   shortcuts?: boolean;
+  /** Under the score when it isn't kept (a shared link): how to keep scores. */
+  notSaved?: React.ReactNode;
 }) {
   const saver = record ?? (kitId ? kitRecord(kitId) : null);
   // Null until the student picks how many questions to take.
@@ -317,6 +320,11 @@ export function QuizTab({
             {correct.length} correct · {missed.length} missed · {pool.length} total
           </p>
           <p className="mx-auto mt-2 max-w-sm text-sm text-pretty">{verdict}</p>
+          {!saver && notSaved && (
+            <p role="note" className="mx-auto mt-3 max-w-sm rounded-lg border border-line bg-surface px-3 py-2 text-xs leading-5 text-muted text-pretty">
+              {notSaved}
+            </p>
+          )}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {missed.length > 0 && (
               <button

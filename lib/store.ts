@@ -226,6 +226,20 @@ export function useHistory() {
 }
 
 /**
+ * A kit already saved here with the same content as `kit` (a shared link opened a second time,
+ * or the teacher's own kit): the same title and at least 80% of the same exam questions, so a
+ * copy still counts after the student removes a few questions.
+ */
+export function savedCopyOf(history: SavedKit[], kit: StudyKit): SavedKit | undefined {
+  const wanted = kit.quiz.map((q) => q.question);
+  return history.find((saved) => {
+    if (saved.kit.title !== kit.title) return false;
+    const have = new Set(saved.kit.quiz.map((q) => q.question));
+    return wanted.length === 0 || wanted.filter((q) => have.has(q)).length >= wanted.length * 0.8;
+  });
+}
+
+/**
  * Adds a kit to this browser. Throws KitLimitError at MAX_HISTORY kits, or StorageFullError if
  * the browser has no room; nothing already saved is touched either way.
  */

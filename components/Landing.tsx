@@ -537,7 +537,7 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode; id?: st
       a: (
         <>
           <p>
-            Yes. Make a kit from your notes, open it and press <strong className="font-medium text-ink">Share kit</strong>.
+            Yes. Make a kit from your notes, open it and press <strong className="font-medium text-ink">Share</strong>.
             Then send the link to your class group chat, or show the QR code on the board for students to scan.
           </p>
           <p className="mt-2">

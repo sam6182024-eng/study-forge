@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Check, Copy, GraduationCap, Layers, ListChecks, Plus, QrCode } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Copy, GraduationCap, Layers, ListChecks, Plus, QrCode } from "lucide-react";
 import type { StudyKit } from "@/lib/schema";
-import { saveKit } from "@/lib/store";
+import { saveKit, savedCopyOf, useHistory } from "@/lib/store";
 import { SummaryTab } from "./SummaryTab";
 import { BrowseDeck } from "./FlashcardsTab";
 import { QuizTab } from "./QuizTab";
@@ -44,6 +44,9 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
   const [saved, setSaved] = useState(false);
   // A teacher handed the link can put it straight on the classroom screen.
   const [board, setBoard] = useState(false);
+  // Opened again (a second scan of the QR code): open the copy they have, not a second one.
+  const history = useHistory();
+  const copy = useMemo(() => savedCopyOf(history, kit), [history, kit]);
 
   function saveCopy() {
     try {
@@ -67,15 +70,25 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
           <span className="hidden sm:inline">Show QR code</span>
           <span className="sr-only sm:hidden">Show a QR code</span>
         </button>
-        <button
-          onClick={saveCopy}
-          disabled={saved}
-          title="Save a copy to your kits, so StudyForge keeps track of your flashcards, scores and mastery"
-          className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-60"
-        >
-          {saved ? <Check className="size-4" /> : <Plus className="size-4" />}
-          {saved ? "Saved" : "Save to my kits"}
-        </button>
+        {copy && !saved ? (
+          <Link
+            href={`/?open=${encodeURIComponent(copy.id)}`}
+            title="You've saved this kit already. Open your copy, with your flashcards and scores"
+            className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90"
+          >
+            Open my copy <ArrowRight className="size-4" />
+          </Link>
+        ) : (
+          <button
+            onClick={saveCopy}
+            disabled={saved}
+            title="Save a copy to your kits, so StudyForge keeps track of your flashcards, scores and mastery"
+            className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-60"
+          >
+            {saved ? <Check className="size-4" /> : <Plus className="size-4" />}
+            {saved ? "Saved" : "Save to my kits"}
+          </button>
+        )}
       </TopBar>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 print:max-w-none print:p-0">
         <section className="rounded-2xl border border-line bg-surface print:rounded-none print:border-0 print:bg-transparent">
@@ -114,7 +127,26 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
                 <BrowseDeck kitId={null} kitTitle={kit.title} deck={kit.flashcards} review={[]} emptyReview={false} />
               </div>
             )}
-            {tab === "quiz" && <QuizTab kitId={null} kitTitle={kit.title} questions={kit.quiz} />}
+            {tab === "quiz" && (
+              <QuizTab
+                kitId={null}
+                kitTitle={kit.title}
+                questions={kit.quiz}
+                notSaved={
+                  copy ? (
+                    <>
+                      This score isn&apos;t saved. Press <strong className="font-medium text-ink">Open my copy</strong> at
+                      the top to practise where your scores are kept.
+                    </>
+                  ) : (
+                    <>
+                      This score isn&apos;t saved. Press <strong className="font-medium text-ink">Save to my kits</strong> at
+                      the top to keep your scores.
+                    </>
+                  )
+                }
+              />
+            )}
           </div>
         </section>
         <p className="mt-4 text-center text-xs text-muted print:hidden">

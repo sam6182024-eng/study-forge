@@ -126,3 +126,23 @@ test("finishing a test on the student's own kit suggests a backup; the sample ki
   stop();
   assert.deepEqual(heard, ["studied"]);
 });
+
+test("a shared kit opened again finds the copy already saved, even with a few questions removed", () => {
+  const shared = { ...SAMPLE_KIT, title: "Electric circuits" };
+  assert.equal(store.savedCopyOf(store.readHistory(), shared), undefined);
+  const copy = store.saveKit(shared, ["Shared kit"]);
+  store.saveKit({ ...SAMPLE_KIT, title: "Something else" }, ["notes.pdf"]);
+  assert.equal(store.savedCopyOf(store.readHistory(), shared)?.id, copy.id);
+  store.removeQuestion(copy.id, shared.quiz[0].id);
+  assert.equal(store.savedCopyOf(store.readHistory(), shared)?.id, copy.id);
+});
+
+test("a different kit with the same title is not taken for a saved copy", () => {
+  store.saveKit({ ...SAMPLE_KIT, title: "Photosynthesis" }, ["Shared kit"]);
+  const other = {
+    ...SAMPLE_KIT,
+    title: "Photosynthesis",
+    quiz: SAMPLE_KIT.quiz.map((q, i) => ({ ...q, question: `Another teacher's question ${i}?` })),
+  };
+  assert.equal(store.savedCopyOf(store.readHistory(), other), undefined);
+});
