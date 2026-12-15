@@ -1,7 +1,7 @@
 /** Unit tests for the exam planner (lib/exam-plan.ts) and exam-aware due dates (lib/srs.ts). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, dueCards, effectiveDue, localDay, nextDueDay } from "../lib/srs.ts";
+import { addDays, dueCards, effectiveDue, localDay, nextDueDay, shortDays } from "../lib/srs.ts";
 import { examKey } from "../lib/store.ts";
 import {
   cleanExamName,
@@ -149,4 +149,10 @@ test("a planned test syncs: the newer copy of a kit brings its test along", asyn
   assert.deepEqual(mergeKit(older, newer).exam, { name: "Bio", date: "2027-01-15" });
   const removed = { ...older, updatedAt: 3 };
   assert.equal(mergeKit(newer, removed).exam, undefined, "taking a plan off syncs too");
+});
+
+test("rating buttons say when a card comes back in words, not shorthand like 1d", () => {
+  assert.equal(shortDays(0), "today");
+  assert.equal(shortDays(1), "tomorrow");
+  assert.equal(shortDays(3), "in 3 days");
 });

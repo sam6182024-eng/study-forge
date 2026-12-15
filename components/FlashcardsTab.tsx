@@ -276,6 +276,7 @@ function DueSession({
               <button
                 key={rating}
                 onClick={() => rate(rating)}
+                aria-label={`${label}: see this card again ${describeDays(intervalFor(box, rating))}`}
                 className={`flex min-h-12 flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-sm font-medium transition sm:px-4 ${style}`}
               >
                 {label}
@@ -522,7 +523,7 @@ function FlagButton({ kitId, cardId, flagged }: { kitId: string; cardId: string;
       }`}
     >
       <Flag className={`size-4 ${flagged ? "fill-current" : ""}`} />
-      <span className="sr-only sm:not-sr-only">{flagged ? "Flagged" : "Flag for review"}</span>
+      <span>{flagged ? "Flagged" : "Flag for review"}</span>
     </button>
   );
 }

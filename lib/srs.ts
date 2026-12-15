@@ -134,9 +134,11 @@ export function describeDays(days: number) {
   return `in ${days} days`;
 }
 
-/** Short form for buttons: "<1d", "1d", "3d". */
+/** Short form for the rating buttons, in words a student reads at a glance: "today", "tomorrow", "in 3 days". */
 export function shortDays(days: number) {
-  return days <= 0 ? "<1d" : `${days}d`;
+  if (days <= 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
 }
 
 /* ---------------- today's date, kept current ---------------- */

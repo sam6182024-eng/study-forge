@@ -81,9 +81,10 @@ function ExamSetup({
   title: string;
   defaultSize: number;
 }) {
+  // The sizes smaller than the kit, then "all" when the kit fits in the largest size. A bigger kit
+  // already has the largest size in the list, so nothing is added (it showed "15" twice).
   const sizes: number[] = options.filter((n) => n < total);
   if (total <= options[options.length - 1]) sizes.push(total);
-  else sizes.push(options[options.length - 1]);
   const [count, setCount] = useState(sizes.includes(defaultSize) ? defaultSize : sizes[sizes.length - 1]);
   return (
     <div className="mx-auto max-w-md rounded-2xl border border-line bg-bg/50 p-6 text-center">
