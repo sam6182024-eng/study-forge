@@ -8,6 +8,7 @@
  *   - questions asked on either device are kept (unless cleared later)
  */
 import type { ExamAttempt, QuizResult, SavedAnswer, SavedKit } from "./store";
+import { timingOf } from "./exam-timer";
 
 const MAX_EXAMS = 20;
 const MAX_ANSWERS = 30;
@@ -22,7 +23,7 @@ function mergeExams(newer: QuizResult | undefined, older: QuizResult | undefined
   const attempts = new Map<number, ExamAttempt>();
   for (const r of [older, newer]) {
     for (const a of r.history?.length ? r.history : [r]) {
-      attempts.set(a.takenAt, { takenAt: a.takenAt, correct: a.correct, total: a.total, topics: a.topics });
+      attempts.set(a.takenAt, { takenAt: a.takenAt, correct: a.correct, total: a.total, topics: a.topics, ...timingOf(a) });
     }
   }
   const history = [...attempts.values()].sort((a, b) => a.takenAt - b.takenAt).slice(-MAX_EXAMS);

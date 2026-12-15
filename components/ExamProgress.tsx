@@ -5,11 +5,18 @@ import { MASTERY_THRESHOLD, type ExamAttempt, type TopicScore } from "@/lib/stor
 import type { WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
 import { LOCALE } from "@/lib/locale";
+import { clock, timingOf } from "@/lib/exam-timer";
 
 const SHOWN = 8;
 
 function percent(a: { correct: number; total: number }) {
   return a.total > 0 ? Math.round((a.correct / a.total) * 100) : 0;
+}
+
+/** ", timed: 12:34 of 20:00" for a timed exam; nothing for an untimed or older one. */
+function timedNote(a: ExamAttempt) {
+  const t = timingOf(a);
+  return t.timeLimit ? `, timed: ${clock(t.timeUsed ?? 0)} of ${clock(t.timeLimit)}` : "";
 }
 
 /** "Up 12 points" / "Down 5 points" / "Same as last time", comparing the last two exams. */
@@ -57,7 +64,7 @@ export function ExamHistoryChart({ attempts }: { attempts: ExamAttempt[] }) {
             return (
               <div
                 key={a.takenAt}
-                title={`${date(a.takenAt)}: ${scores[i]}% (${a.correct}/${a.total})`}
+                title={`${date(a.takenAt)}: ${scores[i]}% (${a.correct}/${a.total})${timedNote(a)}`}
                 className="group relative flex h-full max-w-10 flex-1 items-end"
               >
                 {last && (
@@ -92,7 +99,7 @@ export function ExamHistoryChart({ attempts }: { attempts: ExamAttempt[] }) {
             <tr key={a.takenAt}>
               <td>{date(a.takenAt)}</td>
               <td>
-                {scores[i]}% ({a.correct} of {a.total})
+                {scores[i]}% ({a.correct} of {a.total}){timedNote(a)}
               </td>
             </tr>
           ))}

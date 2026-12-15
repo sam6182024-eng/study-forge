@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
   ChevronRight,
   Keyboard,
@@ -11,9 +11,22 @@ import {
   Play,
   Repeat,
   RotateCcw,
+  Timer,
 } from "lucide-react";
 import type { QuizQuestion } from "@/lib/schema";
 import { readHistory, recordQuizResult, removeQuestion, resolveMissed, type ExamAttempt } from "@/lib/store";
+import {
+  clampMinutes,
+  clock,
+  MAX_TIMER_MINUTES,
+  MIN_TIMER_MINUTES,
+  MINUTES_PER_QUESTION,
+  reachedPoint,
+  secondsLeft,
+  spokenDuration,
+  suggestedMinutes,
+  type ExamTiming,
+} from "@/lib/exam-timer";
 import { noteRatingActivity, requestRatingPrompt, setStudying } from "@/lib/rating-prompt";
 import { noteStudied } from "@/lib/sign-in-prompt";
 import { topicScores, type WeakTopic } from "@/lib/insights";
@@ -26,8 +39,8 @@ export type ExamProgressData = { attempts: ExamAttempt[]; weak: WeakTopic[] };
 
 /** Where an exam's results go. A saved kit uses its own; a mock exam spreads them over its kits. */
 export type ExamRecord = {
-  /** A first attempt finished: save the score and park the misses in Review. */
-  result: (final: QuizQuestion[], answers: Record<string, number>) => void;
+  /** A first attempt finished: save the score (and its timing, if timed) and park the misses in Review. */
+  result: (final: QuizQuestion[], answers: Record<string, number>, timing?: ExamTiming) => void;
   /** A retake of missed questions finished: clear the ones now answered right. */
   retake: (attemptedIds: string[], stillMissedIds: string[]) => void;
   /** Removes a reported question for good. False if it can't (a kit keeps at least one). */
@@ -36,13 +49,14 @@ export type ExamRecord = {
 
 function kitRecord(kitId: string): ExamRecord {
   return {
-    result: (final, answers) => {
+    result: (final, answers, timing) => {
       const missedIds = final.filter((x) => answers[x.id] !== x.correctIndex).map((x) => x.id);
       recordQuizResult(kitId, {
         correct: final.length - missedIds.length,
         total: final.length,
         missedIds,
         topics: topicScores(final, answers),
+        ...timing,
       });
       noteStudied([kitId]);
       noteRatingActivity("exam", readHistory().find((k) => k.id === kitId)?.sourceNames ?? []);
@@ -78,7 +92,8 @@ function ExamSetup({
   defaultSize,
 }: {
   total: number;
-  onStart: (count: number) => void;
+  /** `timeLimit` is in seconds, or null for an untimed exam. */
+  onStart: (count: number, timeLimit: number | null) => void;
   progress?: ExamProgressData;
   options: readonly number[];
   from: string;
@@ -90,6 +105,13 @@ function ExamSetup({
   const sizes: number[] = options.filter((n) => n < total);
   if (total <= options[options.length - 1]) sizes.push(total);
   const [count, setCount] = useState(sizes.includes(defaultSize) ? defaultSize : sizes[sizes.length - 1]);
+  // The timer is off unless the student turns it on. The minutes follow the suggestion (one a
+  // question) until the student types their own.
+  const [timed, setTimed] = useState(false);
+  const [typedMinutes, setTypedMinutes] = useState<string | null>(null);
+  const suggested = suggestedMinutes(count);
+  const minutes = typedMinutes === null ? suggested : clampMinutes(Number(typedMinutes) || suggested);
+  const minutesId = useId();
   return (
     <div className="mx-auto max-w-md rounded-2xl border border-line bg-bg/50 p-6 text-center">
       <ListChecks className="mx-auto size-8 text-accent" />
@@ -117,11 +139,46 @@ function ExamSetup({
           </button>
         ))}
       </div>
+      <div className="mx-auto mt-5 max-w-xs rounded-xl border border-line bg-surface px-4 py-2 text-start text-sm">
+        <label className="flex min-h-10 cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            checked={timed}
+            onChange={(e) => setTimed(e.target.checked)}
+            className="size-4 shrink-0 accent-accent"
+          />
+          <Timer className="size-4 shrink-0 text-muted" aria-hidden />
+          <span className="flex-1">Time limit</span>
+        </label>
+        {timed && (
+          <div className="pb-2 ps-7">
+            <div className="flex items-center gap-2">
+              <input
+                id={minutesId}
+                type="number"
+                inputMode="numeric"
+                min={MIN_TIMER_MINUTES}
+                max={MAX_TIMER_MINUTES}
+                value={typedMinutes ?? String(suggested)}
+                onChange={(e) => setTypedMinutes(e.target.value)}
+                onBlur={() => setTypedMinutes(String(minutes))}
+                aria-describedby={`${minutesId}-note`}
+                className="h-9 w-20 rounded-lg border border-line bg-surface px-2 text-sm text-ink tabular-nums"
+              />
+              <label htmlFor={minutesId}>minutes</label>
+            </div>
+            <p id={`${minutesId}-note`} className="mt-1.5 text-xs leading-5 text-muted text-pretty">
+              Suggested: {spokenDuration(MINUTES_PER_QUESTION * 60)} per question. When time runs out, the exam ends and questions you
+              didn&apos;t answer count as missed.
+            </p>
+          </div>
+        )}
+      </div>
       <button
-        onClick={() => onStart(count)}
+        onClick={() => onStart(count, timed ? minutes * 60 : null)}
         className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
       >
-        <Play className="size-4" /> Start {count}-question exam
+        <Play className="size-4" /> Start {count}-question exam{timed && ` · ${minutes} min`}
       </button>
       {progress && (progress.attempts.length > 0 || progress.weak.length > 0) && (
         <div className="mt-6 space-y-5 border-t border-line pt-5">
@@ -191,6 +248,10 @@ export function QuizTab({
   const [round, setRound] = useState(1);
   // Results: the missed questions first, since those are the ones worth reading.
   const [onlyMissed, setOnlyMissed] = useState(true);
+  // A timed exam under way: its limit (seconds) and when it started (ms). Retakes aren't timed.
+  const [timer, setTimer] = useState<{ limit: number; startedAt: number } | null>(null);
+  // How the last finished exam went against its timer, for the results screen.
+  const [timing, setTiming] = useState<(ExamTiming & { ranOut: boolean }) | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
 
@@ -206,12 +267,15 @@ export function QuizTab({
   const selected = q ? answers[q.id] : undefined;
   const answered = selected !== undefined;
 
-  function start(next: QuizQuestion[] | null) {
+  /** `timeLimit` in seconds starts the timer now; without one the exam is untimed. */
+  function start(next: QuizQuestion[] | null, timeLimit: number | null = null) {
     setPool(next);
     setCurrent(0);
     setAnswers({});
     setFinished(false);
     setOnlyMissed(true);
+    setTimer(next && timeLimit ? { limit: timeLimit, startedAt: Date.now() } : null);
+    setTiming(null);
   }
 
   function answer(i: number) {
@@ -266,23 +330,32 @@ export function QuizTab({
         defaultSize={defaultSize}
         from={from}
         title={title}
-        onStart={(count) => {
+        onStart={(count, timeLimit) => {
           setRound(1);
-          start(pick(questions, count));
+          start(pick(questions, count), timeLimit);
         }}
       />
     );
   }
 
-  function finishExam(final: QuizQuestion[] | null = pool) {
+  /** Ends the exam and saves it. `ranOut` when the timer reached zero: unanswered questions count as missed. */
+  function finishExam(final: QuizQuestion[] | null = pool, ranOut = false) {
     if (!final) return;
     const missedIds = final
       .filter((x) => answers[x.id] !== x.correctIndex)
       .map((x) => x.id);
+    const timed: ExamTiming | undefined = timer
+      ? {
+          timeLimit: timer.limit,
+          timeUsed: ranOut ? timer.limit : Math.min(timer.limit, Math.round((Date.now() - timer.startedAt) / 1000)),
+        }
+      : undefined;
+    setTimer(null);
+    setTiming(timed ? { ...timed, ranOut } : null);
     if (!saver) {
       // Read-only kit: nothing to save.
     } else if (round === 1) {
-      saver.result(final, answers);
+      saver.result(final, answers, timed);
     } else {
       saver.retake(
         final.map((x) => x.id),
@@ -333,6 +406,16 @@ export function QuizTab({
             {correct.length} correct · {missed.length} missed · {pool.length} total
           </p>
           <p className="mx-auto mt-2 max-w-sm text-sm text-pretty">{verdict}</p>
+          {timing && (
+            <p className="mx-auto mt-2 flex max-w-sm items-start justify-center gap-1.5 text-sm text-muted text-pretty">
+              <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                {timing.ranOut
+                  ? `Time's up (${spokenDuration(timing.timeLimit)}). Questions you didn't answer count as missed.`
+                  : `Finished in ${clock(timing.timeUsed)} of ${clock(timing.timeLimit)}.`}
+              </span>
+            </p>
+          )}
           {!saver && notSaved && (
             <p role="note" className="mx-auto mt-3 max-w-sm rounded-lg border border-line bg-surface px-3 py-2 text-xs leading-5 text-muted text-pretty">
               {notSaved}
@@ -355,6 +438,7 @@ export function QuizTab({
                 setRound(1);
                 setFinished(false);
                 setPool(null);
+                setTiming(null);
               }}
               className="flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm transition hover:bg-surface-2"
             >
@@ -454,7 +538,17 @@ export function QuizTab({
           {round > 1 && <span className="mr-2 rounded bg-warn-soft px-1.5 py-0.5 text-xs text-warn">Retake</span>}
           Question {current + 1} of {pool.length}
         </span>
-        <span className="tabular-nums">Score: {score}</span>
+        <span className="flex items-center gap-3">
+          {timer && (
+            <ExamTimer
+              key={timer.startedAt}
+              deadline={timer.startedAt + timer.limit * 1000}
+              limit={timer.limit}
+              onExpire={() => finishExam(pool, true)}
+            />
+          )}
+          <span className="tabular-nums">Score: {score}</span>
+        </span>
       </div>
       <div className="mt-3 flex gap-1">
         {pool.map((item, i) => {
@@ -582,6 +676,58 @@ export function QuizTab({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * The countdown of a timed exam. Time left comes from the deadline and the clock, checked every
+ * second and again whenever the page comes back into view, so a background tab or a locked
+ * phone can't make it drift. Screen readers hear it only at set points (lib/exam-timer.ts);
+ * the visible clock is a timer role, which they read on request but don't announce.
+ */
+function ExamTimer({ deadline, limit, onExpire }: { deadline: number; limit: number; onExpire: () => void }) {
+  // Starts at the full limit; the first tick sets the real time a moment later.
+  const [now, setNow] = useState(deadline - limit * 1000);
+  const expire = useEffectEvent(onExpire);
+
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, []);
+
+  const left = secondsLeft(deadline, now);
+  useEffect(() => {
+    if (left === 0) expire();
+  }, [left]);
+
+  // What screen readers last heard: changes only when a new announcement point is reached.
+  const point = reachedPoint(left, limit);
+  const [said, setSaid] = useState<{ point: number | null; text: string }>({ point: null, text: "" });
+  if (point !== said.point) setSaid({ point, text: point === null ? "" : `${spokenDuration(left)} left` });
+
+  const low = left <= 60;
+  return (
+    <>
+      <span
+        role="timer"
+        aria-label={`Time left: ${spokenDuration(left)}`}
+        className={`inline-flex items-center gap-1 tabular-nums ${low ? "font-semibold text-warn" : ""}`}
+      >
+        <Timer className="size-3.5" aria-hidden />
+        {clock(left)}
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {said.text}
+      </span>
+    </>
   );
 }
 

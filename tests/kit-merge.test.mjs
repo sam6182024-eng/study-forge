@@ -61,6 +61,19 @@ test("exams taken on both devices all stay in the history; the latest one is the
   assert.deepEqual(merged.missedIds, ["q1"]);
 });
 
+test("a timed exam keeps its time when merged; untimed and older exams stay as they were", () => {
+  const untimed = { takenAt: 100, correct: 5, total: 10 };
+  const timed = { takenAt: 300, correct: 7, total: 10, timeLimit: 600, timeUsed: 420 };
+  const a = base({ updatedAt: 9, quizResult: { ...timed, missedIds: [], history: [untimed, timed] } });
+  // Saved before exam history existed: no history list, no timing.
+  const b = base({ updatedAt: 8, quizResult: { ...untimed, missedIds: ["q2"] } });
+  // As saved (JSON drops the empty `topics` the merge leaves on older exams).
+  const merged = JSON.parse(JSON.stringify(mergeKit(a, b).quizResult));
+  assert.deepEqual(merged.history, [untimed, timed]);
+  assert.equal(merged.timeUsed, 420);
+  assert.equal("timeLimit" in merged.history[0], false);
+});
+
 test("questions from both devices are kept, but clearing them sticks", () => {
   const q = (id, askedAt) => ({ id, question: id, answer: "a", askedAt });
   const a = base({ updatedAt: 10, answers: [q("x", 1), q("y", 5)] });

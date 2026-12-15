@@ -26,8 +26,9 @@ function idsByKit(ids: string[]) {
 
 /** Saves a mock exam with the kits it came from, as if each part were taken on its own. */
 const MOCK_RECORD: ExamRecord = {
-  result: (final, answers) => {
-    const parts = resultsByKit(final.map(asMock), answers);
+  result: (final, answers, timing) => {
+    // A timed mock exam is one sitting: each kit's part keeps the whole exam's time.
+    const parts = resultsByKit(final.map(asMock), answers).map((p) => ({ ...p, result: { ...p.result, ...timing } }));
     recordQuizResults(parts);
     noteStudied(parts.map((p) => p.kitId));
     noteRatingActivity("exam", []);

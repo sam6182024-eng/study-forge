@@ -5,6 +5,7 @@ import { cameBackStep, type StartRecord } from "./came-back";
 import { SAMPLE_SOURCE } from "./sample-kit";
 import { upgradeStoredKit, type StudyKit } from "./schema";
 import { localDay, schedule, type CardSchedule, type Rating } from "./srs";
+import { timingOf } from "./exam-timer";
 
 /** Right answers out of questions asked, for one exam topic. */
 export type TopicScore = { correct: number; total: number };
@@ -16,6 +17,10 @@ export type ExamAttempt = {
   total: number;
   /** Summary section heading -> score in this exam. Missing in older kits. */
   topics?: Record<string, TopicScore>;
+  /** The time limit in seconds, when the exam was timed. Missing for untimed exams and older kits. */
+  timeLimit?: number;
+  /** Seconds the timed exam took (at most timeLimit). Present only with timeLimit. */
+  timeUsed?: number;
 };
 
 /** Latest full-exam result. Retakes update missedIds and leave the score as-is. */
@@ -473,6 +478,7 @@ export function recordQuizResults(parts: { kitId: string; result: Omit<QuizResul
         correct: result.correct,
         total: result.total,
         topics: result.topics,
+        ...timingOf(result),
       };
       const history = [...examHistory(k.quizResult), attempt].slice(-MAX_EXAMS);
       return { ...k, quizResult: { ...result, takenAt: attempt.takenAt, history } };
