@@ -439,12 +439,12 @@ function HowItWorks() {
             <UsersRound className="size-5" aria-hidden />
           </span>
           <span>
-            <strong className="font-semibold text-ink">Teaching a class?</strong> Make one kit from your notes, then
-            share it with a link or a QR code on the board. Students don&apos;t need to sign up.{" "}
+            <strong className="font-semibold text-ink">Studying with classmates?</strong> Share your kit with a link or a
+            QR code. They can use it free, with no sign-up.{" "}
             <a
-              href="#faq-teachers"
+              href="#faq-sharing"
               // Opens the answer too; not every browser opens a <details> it jumps to.
-              onClick={() => document.getElementById("faq-teachers")?.setAttribute("open", "")}
+              onClick={() => document.getElementById("faq-sharing")?.setAttribute("open", "")}
               className="font-medium text-accent underline-offset-4 hover:underline"
             >
               See how
@@ -532,19 +532,19 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode; id?: st
       a: "No. Open the page and make a kit; nothing asks for your name or email. Signing in with Google is optional: it keeps your kits on all your devices and gives you your own hourly limit.",
     },
     {
-      id: "faq-teachers",
-      q: "I'm a teacher. Can my whole class use one kit?",
+      id: "faq-sharing",
+      q: "Can I share my kit with classmates?",
       a: (
         <>
           <p>
-            Yes. Make a kit from your notes, open it and press <strong className="font-medium text-ink">Share</strong>.
-            Then send the link to your class group chat, or show the QR code on the board for students to scan.
+            Yes. Open your kit and press <strong className="font-medium text-ink">Share</strong>. Send the link to your
+            class group chat, or show the QR code so classmates can scan it with their phone camera.
           </p>
           <p className="mt-2">
-            Students don&apos;t need an account. They can study the kit straight away, and{" "}
+            They don&apos;t need an account. They can study the kit straight away, and{" "}
             <strong className="font-medium text-ink">Save to my kits</strong> keeps track of their own flashcards and
-            scores. Everyone gets the same kit, so you can check it once before you share it. The link shows the kit as
-            it was when you shared it and keeps working for at least 180 days.
+            scores. Your own progress and scores stay private. The link shows the kit as it was when you shared it and
+            keeps working for at least 180 days.
           </p>
         </>
       ),
