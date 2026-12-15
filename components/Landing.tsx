@@ -80,7 +80,7 @@ export function HeroCopy({ onCreate, onSample }: Actions) {
           {CREATE_LABEL} <ArrowRight className="size-4" aria-hidden />
         </button>
         <button type="button" onClick={onSample} className={secondaryCta}>
-          <FlaskConical className="size-4 text-accent" aria-hidden /> Explore a Sample Kit
+          <FlaskConical className="size-4 text-accent" aria-hidden /> Explore a sample kit
         </button>
       </div>
       <p className="mt-4 text-sm font-medium text-ink">Free to start. No sign-up required.</p>
@@ -147,7 +147,7 @@ function ProductPreview({ onSample }: { onSample: () => void }) {
   return (
     <section aria-labelledby="preview-title" className="border-t border-line bg-surface-2/40 py-20 sm:py-28">
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
-        <SectionHeading id="preview-title" eyebrow="Product preview" title="See What StudyForge Creates">
+        <SectionHeading id="preview-title" eyebrow="Product preview" title="See what StudyForge creates">
           This is the sample kit on photosynthesis, shown in the same screens you get for your own notes. Try the
           flashcards and answer a few questions.
         </SectionHeading>
@@ -337,25 +337,25 @@ function PlanPreview() {
 const BENEFITS = [
   {
     icon: BookOpen,
-    title: "Smart Summaries",
+    title: "Smart summaries",
     text: "Turn long notes into short, clear study notes.",
     detail: "The big picture, the key sections, terms people mix up, memory tricks and a list of key words.",
   },
   {
     icon: Layers,
-    title: "AI Flashcards",
+    title: "AI flashcards",
     text: "Remember the key ideas, one card at a time.",
     detail: "Each card comes back just before you'd forget it, so it sticks.",
   },
   {
     icon: ListChecks,
-    title: "Practice Exams",
+    title: "Practice exams",
     text: "Test yourself before the real exam.",
     detail: "Every answer is explained, and the questions you miss go to a review pile.",
   },
   {
     icon: CalendarCheck,
-    title: "Your Study Plan",
+    title: "Your study plan",
     text: "Know what to study every day until test day.",
     detail: "Add your test date to get each day's cards, mastery points and practice exams.",
   },
@@ -365,7 +365,7 @@ function Benefits() {
   return (
     <section aria-labelledby="benefits-title" className="border-t border-line py-20 sm:py-28">
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
-        <SectionHeading id="benefits-title" eyebrow="What you get" title="Everything You Need to Prepare for Your Exam">
+        <SectionHeading id="benefits-title" eyebrow="What you get" title="Everything you need to prepare for your exam">
           One upload gives you a complete kit, all made from your own material, so you practise exactly what your
           class covered.
         </SectionHeading>
@@ -413,7 +413,7 @@ function HowItWorks() {
   return (
     <section id="how-it-works" aria-labelledby="how-title" className="border-t border-line bg-surface-2/40 py-20 sm:py-28">
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <SectionHeading id="how-title" eyebrow="How it works" title={"From Notes to Exam\u2011Ready in Three Simple Steps"} />
+        <SectionHeading id="how-title" eyebrow="How it works" title={"From notes to exam\u2011ready in three simple steps"} />
         <ol className="relative mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
           {/* The line joining the steps: down the side on phones, across on wider screens. */}
           <span aria-hidden className="absolute top-6 bottom-6 left-6 w-px bg-line md:hidden" />
@@ -468,7 +468,7 @@ function TrustAndPrivacy() {
   return (
     <section id="privacy" aria-labelledby="trust-title" className="border-t border-line py-20 sm:py-28">
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <SectionHeading id="trust-title" eyebrow="Trust and privacy" title="Your Notes. Your Learning. Your Progress.">
+        <SectionHeading id="trust-title" eyebrow="Trust and privacy" title="Your notes. Your learning. Your progress.">
           Here&apos;s what happens to what you give StudyForge, in plain words.
         </SectionHeading>
         <ul className="mt-14 grid gap-4 sm:grid-cols-2">
@@ -570,7 +570,7 @@ function Faq({ kitsPerHour }: { kitsPerHour: number }) {
   return (
     <section id="faq" aria-labelledby="faq-title" className="border-t border-line bg-surface-2/40 py-20 sm:py-28">
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-        <SectionHeading id="faq-title" eyebrow="FAQ" title="Frequently Asked Questions" />
+        <SectionHeading id="faq-title" eyebrow="FAQ" title="Frequently asked questions" />
         <div className="faq mt-12 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
           {faqItems(kitsPerHour).map(({ q, a }) => (
             <details key={q} name="faq" className="group">
@@ -618,13 +618,13 @@ function FinalCta({ onCreate }: { onCreate: () => void }) {
       <div className="mx-auto w-full max-w-4xl px-4 sm:px-6">
         <div className="rounded-3xl border border-accent/25 bg-accent-soft/60 px-6 py-14 text-center sm:px-12">
           <h2 id="final-title" className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            Your Next Exam Starts With Better Preparation.
+            Your next exam starts with better preparation.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg">
             Turn your notes into a study kit made just for you, and start preparing today.
           </p>
           <button type="button" onClick={onCreate} data-cta="" className={`${primaryCta} mt-8`}>
-            Create Your Free Study Kit <ArrowRight className="size-4" aria-hidden />
+            Create your free study kit <ArrowRight className="size-4" aria-hidden />
           </button>
           <p className="mt-4 text-sm text-muted">Free to start. No sign-up required.</p>
         </div>

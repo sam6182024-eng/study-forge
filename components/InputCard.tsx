@@ -43,7 +43,7 @@ export type InputMode = "file" | "text";
 export const MIN_TEXT_CHARS = 80;
 
 /** The main call to action, the same wherever it appears. */
-export const CREATE_LABEL = "Create My Free Study Kit";
+export const CREATE_LABEL = "Create my free study kit";
 
 const isPdf = (f: PendingFile) => f.file.type === "application/pdf";
 

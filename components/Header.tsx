@@ -223,7 +223,7 @@ export function Header({ activeId, onSelect, onNew, importDisabled, accounts = f
           <button
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={`Switch to soft ${theme === "dark" ? "light" : "dark"} mode`}
-            title={theme === "dark" ? "Soft Light" : "Soft Dark"}
+            title={theme === "dark" ? "Soft light" : "Soft dark"}
             className="grid size-10 place-items-center rounded-lg border border-line bg-surface transition hover:bg-surface-2"
           >
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
