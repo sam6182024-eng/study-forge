@@ -12,7 +12,9 @@ import {
   MessageCircleQuestion,
   MessageSquareWarning,
   RotateCcw,
+  Sparkles,
   Target,
+  X,
 } from "lucide-react";
 import { examHistory, masteryStatus, quizPercent, useHistory, type SavedKit } from "@/lib/store";
 import { SAMPLE_SOURCE } from "@/lib/sample-kit";
@@ -47,11 +49,16 @@ export function Workspace({
   saved,
   initialTab = "summary",
   onCreate,
+  fresh = false,
+  onFreshDone,
 }: {
   saved: SavedKit;
   initialTab?: TabId;
   /** Back to the upload card, from the sample kit's banner. */
   onCreate?: () => void;
+  /** The kit was just made: show what to do first, until the student starts or closes it. */
+  fresh?: boolean;
+  onFreshDone?: () => void;
 }) {
   const [tab, setTab] = useState<TabId>(initialTab);
   const [planning, setPlanning] = useState(false);
@@ -64,6 +71,7 @@ export function Workspace({
    * below the fold); wider screens only when the start has scrolled out of sight.
    */
   function chooseTab(id: TabId) {
+    if (fresh) onFreshDone?.();
     setTab(id);
     requestAnimationFrame(() => {
       const panel = panelRef.current;
@@ -149,7 +157,17 @@ export function Workspace({
             />
           </div>
         </div>
-        {saved.unchecked && (
+        {fresh && (
+          <NextStepCard
+            unchecked={Boolean(saved.unchecked)}
+            hasCards={kit.flashcards.length > 0}
+            hasExam={kit.quiz.length > 0}
+            onCards={() => chooseTab("flashcards")}
+            onExam={() => chooseTab("quiz")}
+            onClose={() => onFreshDone?.()}
+          />
+        )}
+        {saved.unchecked && !fresh && (
           <div className="mt-4 flex items-start gap-3 rounded-xl border border-warn/40 bg-warn-soft px-4 py-3 text-sm print:hidden">
             <MessageSquareWarning className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
             <p className="min-w-0">
@@ -178,6 +196,7 @@ export function Workspace({
           </div>
         ) : (
           !saved.exam &&
+          !fresh &&
           today && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm print:hidden">
               <CalendarCheck className="size-4 shrink-0 text-accent" aria-hidden />
@@ -310,6 +329,83 @@ export type UploadProgress = { sent: number; total: number };
 
 function mb(bytes: number) {
   return (bytes / 1024 / 1024).toFixed(1);
+}
+
+/**
+ * Shown once on a kit the student has just made, in place of the "kit ready" toast (which covered
+ * the summary on phones): it says the kit is saved and offers a first step. Starting either one,
+ * changing tab or closing it puts the kit back to normal.
+ */
+function NextStepCard({
+  unchecked,
+  hasCards,
+  hasExam,
+  onCards,
+  onExam,
+  onClose,
+}: {
+  unchecked: boolean;
+  hasCards: boolean;
+  hasExam: boolean;
+  onCards: () => void;
+  onExam: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className={`mt-4 rounded-xl border px-4 py-3 print:hidden ${unchecked ? "border-warn/40 bg-warn-soft" : "border-accent/30 bg-accent-soft/50"}`}
+    >
+      <div className="flex items-start gap-3">
+        {unchecked ? (
+          <MessageSquareWarning className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+        ) : (
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+        )}
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-medium">
+            {unchecked ? "Your kit is ready, but its answers weren't double-checked." : "Your kit is ready."}
+          </p>
+          <p className="mt-0.5 text-muted">
+            {unchecked
+              ? "The answer checker was too busy, so an exam or mastery answer could be wrong. If one looks wrong, tap Report a problem under it. "
+              : ""}
+            It&apos;s saved in this browser, under History.{hasCards || hasExam ? " A good first step:" : ""}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="-m-1.5 grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+      {(hasCards || hasExam) && (
+        <div className="mt-3 flex flex-wrap gap-2 sm:ps-7">
+          {hasCards && (
+            <button
+              type="button"
+              onClick={onCards}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
+            >
+              <Layers className="size-4" aria-hidden /> Review flashcards
+            </button>
+          )}
+          {hasExam && (
+            <button
+              type="button"
+              onClick={onExam}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 text-sm transition hover:bg-surface-2"
+            >
+              <ListChecks className="size-4" aria-hidden /> Take a practice exam
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function WorkspaceSkeleton({

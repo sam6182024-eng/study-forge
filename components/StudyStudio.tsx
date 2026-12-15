@@ -159,6 +159,8 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
   const [styles, setStyles] = useState<KitStyle[]>([]);
   const [focus, setFocus] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
+  // The kit just made here: its page opens with a "what next" card instead of a toast.
+  const [freshId, setFreshId] = useState<string | null>(null);
   /** The tab a kit opens on; `n` changes on every open so the workspace starts fresh. */
   const [view, setView] = useState<{ tab: TabId; n: number }>({ tab: "summary", n: 0 });
   const [isLoading, setIsLoading] = useState(false);
@@ -266,11 +268,8 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         );
         return;
       }
-      showToast(
-        result.unchecked
-          ? "Your study kit is ready, but its answers couldn't be double-checked. It's saved in this browser, under History."
-          : "Your study kit is ready. It's saved in this browser, under History.",
-      );
+      // Said on the kit itself, with a first step (see NextStepCard in Workspace), so nothing covers the kit.
+      setFreshId(entry.id);
       // A second kit is when signing in (to keep them all on every device) starts to matter.
       // The sample kit doesn't count: this is the student's second kit of their own.
       if (readHistory().filter((k) => !k.sourceNames.includes(SAMPLE_SOURCE)).length >= 2) requestSignInPrompt("second-kit");
@@ -394,6 +393,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
   function showKit(id: string | null, tab: TabId = "summary") {
     if (retryWait || fallback) cancel(true);
     setMockKey(null);
+    setFreshId(null);
     setActiveId(id);
     setView((v) => ({ tab, n: v.n + 1 }));
     window.scrollTo({ top: 0 });
@@ -702,7 +702,14 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
             ) : isLoading ? (
               <WorkspaceSkeleton message={loadingMessage} upload={uploadProgress} />
             ) : active ? (
-              <Workspace key={`${active.id}:${view.n}`} saved={active} initialTab={view.tab} onCreate={startOwnKit} />
+              <Workspace
+                key={`${active.id}:${view.n}`}
+                saved={active}
+                initialTab={view.tab}
+                onCreate={startOwnKit}
+                fresh={freshId === active.id}
+                onFreshDone={() => setFreshId(null)}
+              />
             ) : mockGroup ? (
               <MockExam key={mockGroup.key} group={mockGroup} onClose={() => setMockKey(null)} />
             ) : history.length > 0 ? (
