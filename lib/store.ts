@@ -372,9 +372,13 @@ export function removeQuestion(kitId: string, questionId: string): boolean {
  * Plans a test: `kitIds` get `next`, and kits that were in `previous` (when editing) but
  * weren't chosen again leave it.
  */
-export function saveExamPlan(previous: KitExam | null, next: KitExam, kitIds: string[]) {
+/**
+ * Plans a test for the chosen kits (replacing `previous` when editing one). Returns false, with
+ * nothing changed, if the browser wouldn't store it, so the planner never claims a plan it lost.
+ */
+export function saveExamPlan(previous: KitExam | null, next: KitExam, kitIds: string[]): boolean {
   const was = previous && examKey(previous);
-  writeHistory(
+  return writeHistory(
     readHistory().map((k) => {
       if (kitIds.includes(k.id)) {
         return k.exam && k.exam.name === next.name && k.exam.date === next.date ? k : { ...k, exam: next };
@@ -384,10 +388,10 @@ export function saveExamPlan(previous: KitExam | null, next: KitExam, kitIds: st
   );
 }
 
-/** Removes a test from every kit planned for it. */
-export function removeExamPlan(exam: KitExam) {
+/** Removes a test from every kit planned for it. False if the browser wouldn't store the change. */
+export function removeExamPlan(exam: KitExam): boolean {
   const key = examKey(exam);
-  writeHistory(readHistory().map((k) => (k.exam && examKey(k.exam) === key ? withoutExam(k) : k)));
+  return writeHistory(readHistory().map((k) => (k.exam && examKey(k.exam) === key ? withoutExam(k) : k)));
 }
 
 function withoutExam(kit: SavedKit): SavedKit {

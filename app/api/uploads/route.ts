@@ -54,12 +54,12 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     if (issue?.path[0] === "mimeType") {
-      return jsonError("Only PDF, PNG, JPG/JPEG and WEBP files are supported.", 400);
+      return jsonError("StudyForge can read PDFs and photos (PNG, JPG or WEBP). Save other files as a PDF first.", 400);
     }
     if (issue?.path[0] === "size") {
-      return jsonError(`Files must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
+      return jsonError(`Each file must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);
     }
-    return jsonError("Invalid upload request.", 400);
+    return jsonError("Couldn't start the upload. Please try again.", 400);
   }
 
   try {
@@ -78,10 +78,10 @@ export async function POST(request: Request) {
         const wait = describeWait(limited.retryAfterSeconds);
         return jsonError(
           limited.network
-            ? `Students on your network (often a whole school's Wi-Fi) have used StudyForge's hourly allowance for one network. Sign in to get your own allowance, or try again in ${wait}.`
+            ? `Students on your network (often a whole school's Wi-Fi) have used this hour's kits for one network. Sign in to get your own limit, or try again in ${wait}.`
             : allowance.ok
               ? `Too many uploads from you this hour. Try again in ${wait}, or use your own Gemini key.`
-              : `You've generated ${kitCount(limited.limit)} this hour on the shared key. Try again in ${wait}, or use your own Gemini key.`,
+              : `You've made ${kitCount(limited.limit)} this hour, the most StudyForge allows. Try again in ${wait}, or use your own Gemini key.`,
           429,
           limited.network ? "network_limit" : "visitor_limit",
           limited.retryAfterSeconds,
@@ -112,18 +112,18 @@ export async function POST(request: Request) {
     if (error instanceof GeminiFilesError) {
       if (error.status === 429) {
         return jsonError(
-          "Rate limit reached on the AI provider.",
+          "The free AI service is busy. StudyForge will try again in a moment.",
           429,
           "rate_limited",
           error.retryAfterSeconds,
         );
       }
       if (isTemporaryStatus(error.status)) {
-        return jsonError("The AI provider is having temporary trouble.", 503, "overloaded");
+        return jsonError("The AI service is having a short problem. StudyForge will try again in a moment.", 503, "overloaded");
       }
       // Only when Google names the key; other 4xx are ordinary request errors.
       if (error.keyInvalid) {
-        return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
+        return jsonError("Google didn't accept that Gemini API key. Check you copied all of it.", 401, "invalid_key");
       }
     }
     return jsonError("Couldn't start the upload. Please try again.", 502);

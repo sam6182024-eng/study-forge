@@ -118,7 +118,7 @@ export function SummaryTab({
         </div>
         {hideTerms && (
           <p className="-mt-5 text-xs text-muted print:hidden">
-            Cloze mode: say each hidden term out loud, then click it to check.
+            Key terms are hidden: say each one out loud, then click it to check.
           </p>
         )}
 
@@ -245,7 +245,7 @@ export function SummaryTab({
         )}
 
         <p className={`text-xs text-muted print:hidden ${draft ? "hidden" : ""}`}>
-          Built only from the uploaded material. Check anything surprising against the original notes.
+          Made only from your notes. If something looks wrong, check it against your notes.
         </p>
       </div>
     </ClozeContext>

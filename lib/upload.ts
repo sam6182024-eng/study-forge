@@ -213,7 +213,7 @@ async function postGenerate(payload: object, userKey: string | null, onPreview?:
   }
   // Cache hits, and kits that finished before streaming started, come back whole.
   const json = (await res.json().catch(() => null)) as { kit?: StudyKit; cached?: boolean } | null;
-  if (!json?.kit) throw new ApiError("The server returned an empty response.", 502, "other", null);
+  if (!json?.kit) throw new ApiError("Your kit didn't arrive. Please try again.", 502, "other", null);
   return { kit: json.kit, cached: json.cached === true };
 }
 

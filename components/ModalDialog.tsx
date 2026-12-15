@@ -5,7 +5,9 @@ import { X } from "lucide-react";
 
 /**
  * A modal dialog (the native <dialog>: focus stays inside, Esc closes) in the app's style.
- * Clicking the dimmed backdrop also closes it.
+ * Clicking the dimmed backdrop also closes it, but only a click that starts there: a press that
+ * starts inside (selecting a name you typed, dragging a list's scroll bar) and ends outside
+ * reports its click on the backdrop too, and used to close the form and lose what was entered.
  */
 export function ModalDialog({
   open,
@@ -23,6 +25,7 @@ export function ModalDialog({
   labelId: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOnBackdrop = useRef(false);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -35,7 +38,13 @@ export function ModalDialog({
       ref={ref}
       aria-labelledby={labelId}
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      onPointerDown={(e) => {
+        pressedOnBackdrop.current = e.target === ref.current;
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current && pressedOnBackdrop.current) onClose();
+        pressedOnBackdrop.current = false;
+      }}
       className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-start text-ink shadow-xl backdrop:bg-black/40"
     >
       {open && (

@@ -46,10 +46,11 @@ export function ExportButtons({ saved, onPrint }: { saved: SavedKit; onPrint: ()
         <ShareButton kit={saved.kit} className={BUTTON} />
         <button
           onClick={() => exportKitJson(saved.kit)}
-          title="Download this kit as a JSON backup"
+          title="Download a backup file of this kit. Open it later with Open a backup, in History."
           className={BUTTON}
         >
-          <FileBraces className="size-4" /> <span className="hidden sm:inline">Export</span> JSON
+          <FileBraces className="size-4" /> <span className="sm:hidden">Backup</span>
+          <span className="hidden sm:inline">Save backup</span>
         </button>
         <button
           onClick={exportPdf}
@@ -58,7 +59,7 @@ export function ExportButtons({ saved, onPrint }: { saved: SavedKit; onPrint: ()
           className={BUTTON}
         >
           {busy ? <LoaderCircle className="size-4 animate-spin" /> : <FileDown className="size-4" />}
-          <span className="hidden sm:inline">Export</span> PDF
+          <span className="hidden sm:inline">Download</span> PDF
         </button>
       </div>
       {error && (

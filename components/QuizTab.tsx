@@ -326,7 +326,7 @@ export function QuizTab({
                 }}
                 className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
               >
-                <Repeat className="size-4" /> Retake Missed Questions ({missed.length})
+                <Repeat className="size-4" /> Retake missed questions ({missed.length})
               </button>
             )}
             <button
@@ -508,7 +508,7 @@ export function QuizTab({
               <p className="mt-0.5"><FormattedText text={q.explanation} /></p>
               {saver && (
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                  <RotateCcw className="size-3.5" /> Parked in Review when you finish, so you can retry it.
+                  <RotateCcw className="size-3.5" /> This goes to Review when you finish, so you can try it again.
                 </p>
               )}
               {onExplain && (

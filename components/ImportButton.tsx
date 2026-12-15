@@ -7,7 +7,7 @@ import { saveKit } from "@/lib/store";
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
-/** Loads a kit exported with "Export JSON". Saves it locally; never calls the API. */
+/** Loads a kit saved with "Save backup". Saves it locally; never calls the API. */
 export function ImportButton({
   onImported,
   disabled,
@@ -34,10 +34,10 @@ export function ImportButton({
       <button
         onClick={() => inputRef.current?.click()}
         disabled={disabled}
-        title="Load a kit saved with Export JSON"
+        title="Open a kit you saved with Save backup"
         className="flex w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-40"
       >
-        <FileUp className="size-4" /> Import JSON kit
+        <FileUp className="size-4" /> Open a backup
       </button>
       <input
         ref={inputRef}

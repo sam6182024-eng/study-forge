@@ -81,7 +81,7 @@ export function MockExam({ group, onClose }: { group: ExamGroup; onClose: () => 
           sizes={MOCK_SIZES}
           defaultSize={20}
           from={many ? `these ${group.kits.length} kits'` : "this kit's"}
-          title="Mock exam"
+          title="Practice exam: all kits"
           titleFor={many ? (q) => asMock(q).kitTitle : undefined}
         />
       </div>

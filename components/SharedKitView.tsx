@@ -70,7 +70,7 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
         <button
           onClick={saveCopy}
           disabled={saved}
-          title="Copy this kit into your own history to track flashcards, scores and mastery"
+          title="Save a copy to your kits, so StudyForge keeps track of your flashcards, scores and mastery"
           className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-60"
         >
           {saved ? <Check className="size-4" /> : <Plus className="size-4" />}
@@ -81,7 +81,7 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
         <section className="rounded-2xl border border-line bg-surface print:rounded-none print:border-0 print:bg-transparent">
           <div className="border-b border-line px-5 pt-5 sm:px-7 print:border-0 print:p-0">
             <p className="flex items-center gap-1.5 text-xs text-muted print:hidden">
-              <Copy className="size-3.5" /> Shared study kit · read-only
+              <Copy className="size-3.5" /> Shared study kit · view only
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight print:text-[15pt]">
               <FormattedText text={kit.title} />
@@ -120,7 +120,7 @@ export function SharedKitView({ kit }: { kit: StudyKit }) {
         <p className="mt-4 text-center text-xs text-muted print:hidden">
           Made with StudyForge.{" "}
           <Link href="/" className="text-accent underline underline-offset-2">
-            Forge your own kit
+            Make your own kit
           </Link>{" "}
           from your notes, free.
         </p>

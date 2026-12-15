@@ -44,7 +44,7 @@ export function ShareButton({ kit, className }: { kit: StudyKit; className: stri
       <button
         onClick={share}
         disabled={state.kind === "busy"}
-        title="Share a read-only copy with your class"
+        title="Share a copy of this kit with your class"
         className={className}
       >
         {state.kind === "busy" ? <LoaderCircle className="size-4 animate-spin" /> : <Share2 className="size-4" />}

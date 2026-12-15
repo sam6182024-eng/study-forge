@@ -14,7 +14,7 @@ export default function PrivacyPage() {
       <p>
         You can use StudyForge without an account, and it doesn&apos;t ask for your name or email unless you choose to
         sign in. This page explains what happens to what you give it. In short: your kits live in your browser (and in
-        your account, if you sign in), but making a kit sends your material to AI providers, so{" "}
+        your account, if you sign in), but making a kit sends your material to AI services, so{" "}
         <strong>don&apos;t upload anything private or confidential</strong>.
       </p>
 
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
 
       <h2>If you sign in (optional)</h2>
       <p>
-        Signing in with Google keeps your kits on all your devices and gives you your own hourly kit allowance. If you
+        Signing in with Google keeps your kits on all your devices and gives you your own hourly kit limit. If you
         do:
       </p>
       <ul>
@@ -57,13 +57,13 @@ export default function PrivacyPage() {
       <h2>Making a kit and asking questions</h2>
       <ul>
         <li>
-          Pasted text, and the questions you ask about a kit, go to our server and then to an AI provider on its free
-          tier: Groq, Mistral, OpenRouter or Google Gemini, depending on which one is available.
+          Pasted text, and the questions you ask about a kit, go to our server and then to an AI service on its free
+          plan: Groq, Mistral, OpenRouter or Google Gemini, depending on which one is available.
         </li>
         <li>
           Every new kit is then double-checked by Google Gemini: it gets the finished kit together with the text or
           files it was made from, and answers each question again to catch wrong answers. So pasted text always
-          reaches Gemini too, whichever provider wrote the kit.
+          reaches Gemini too, whichever service wrote the kit.
         </li>
         <li>
           Files (PDFs and photos) go from your browser straight to Google&apos;s Gemini file service, and only Gemini
@@ -71,13 +71,13 @@ export default function PrivacyPage() {
           error they&apos;re kept so a retry can use them; Google deletes any file left behind after 48 hours.
         </li>
         <li>
-          Free tiers come with the providers&apos; own terms, and some allow the provider to use what&apos;s sent to
-          improve their models. That&apos;s why private or confidential material shouldn&apos;t go in.
+          Free plans come with each AI company&apos;s own rules, and some let the company use what&apos;s sent to
+          improve its AI. That&apos;s why private or confidential material shouldn&apos;t go in.
         </li>
         <li>
-          So that the same notes don&apos;t cost a second AI call, a finished kit is cached on our server for 30 days,
-          filed under a fingerprint (a hash) of the material it was made from. Answers to questions are cached the
-          same way for 30 days. Your original files aren&apos;t kept.
+          So that the same notes don&apos;t cost a second AI call, a finished kit is kept on our server for 30 days,
+          labelled with a code worked out from the material it was made from (called a hash). Answers to questions
+          are kept the same way for 30 days. Your original files aren&apos;t kept.
         </li>
         <li>
           If you use your own Gemini API key, it&apos;s kept in this browser tab only and is gone when you close the
@@ -104,7 +104,7 @@ export default function PrivacyPage() {
       <h2>Keeping the free service working</h2>
       <ul>
         <li>
-          Requests are counted per hour, so one visitor can&apos;t use up the free AI quota: per account if
+          Requests are counted per hour, so one visitor can&apos;t use up the free AI for everyone: per account if
           you&apos;re signed in, otherwise per browser (by a random ID your browser makes up, which says nothing about
           you) and per IP address, since a school&apos;s Wi-Fi often shares one. Each count is deleted after an hour.
         </li>
@@ -128,7 +128,7 @@ export default function PrivacyPage() {
 
       <h2>Where it runs</h2>
       <p>
-        StudyForge is hosted on Vercel. Accounts and synced kits are kept in a Postgres database (Neon). Shared kits, cached kits and answers, reminders,
+        StudyForge is hosted on Vercel. Accounts and synced kits are kept in a Postgres database (Neon). Shared kits, saved copies of kits and answers, reminders,
         request counts, daily usage totals and feedback are kept in
         Upstash Redis.
       </p>

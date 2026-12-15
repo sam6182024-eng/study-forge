@@ -50,10 +50,10 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
     return (
       <div className="mx-auto max-w-md py-10 text-center">
         <Target className="mx-auto size-8 text-muted" />
-        <p className="mt-3 font-medium">No learning points in this kit</p>
+        <p className="mt-3 font-medium">No mastery points in this kit</p>
         <p className="mt-1 text-sm leading-6 text-muted">
-          This kit was created before Mastery Points existed. Generate it again from the same files
-          to break it into learning objectives with targeted mini-quizzes.
+          This kit was made before mastery points were added. Make it again from the same files to
+          get its main ideas, each with a short quiz.
         </p>
       </div>
     );
@@ -98,7 +98,7 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
               disabled={drill !== null}
               className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90 disabled:opacity-40"
             >
-              <Crosshair className="size-4" /> Practice unmastered points ({unmastered.length})
+              <Crosshair className="size-4" /> Practise points you haven&apos;t mastered ({unmastered.length})
             </button>
           ) : (
             <span className="rounded-lg bg-good-soft px-3 py-2 text-sm font-medium text-good">
@@ -195,11 +195,11 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
               {open && (
                 <div className="border-t border-line px-4 py-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Objective
+                    What you&apos;ll learn
                   </p>
                   <p className="mt-1 leading-7"><FormattedText text={lp.objective} /></p>
                   <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted">
-                    Key explanation
+                    Explanation
                   </p>
                   <Paragraphs
                     text={lp.keyExplanation}
@@ -248,8 +248,8 @@ export function MasteryTab({ saved }: { saved: SavedKit }) {
                         onClick={() => setPractising({ pointId: lp.id, run: Date.now() })}
                         className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink transition hover:opacity-90"
                       >
-                        <Play className="size-4" /> Practice This Point ({lp.miniQuiz.length}{" "}
-                        {lp.miniQuiz.length === 1 ? "Question" : "Questions"})
+                        <Play className="size-4" /> Practise this point ({lp.miniQuiz.length}{" "}
+                        {lp.miniQuiz.length === 1 ? "question" : "questions"})
                       </button>
                     )}
                   </div>

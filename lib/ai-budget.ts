@@ -135,4 +135,4 @@ export function isDailyQuotaError(error: unknown): boolean {
 
 /** What a student is told when the day's kits are used up (the page shows the local reset time). */
 export const BUDGET_MESSAGE =
-  "StudyForge has made as many kits today as its free AI allowance covers. Your saved kits all still work.";
+  "StudyForge has made all the kits its free AI allows for today. Your saved kits all still work.";

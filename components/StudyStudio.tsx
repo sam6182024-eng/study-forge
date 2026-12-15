@@ -261,7 +261,7 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         // No room to keep it: hand the student the kit as a file rather than lose it.
         exportKitJson(result.kit);
         setError(
-          `${saveError instanceof Error ? saveError.message : "Couldn't save the kit in this browser."} Your new kit was downloaded as a file, so it isn't lost: add it back with Import JSON kit.`,
+          `${saveError instanceof Error ? saveError.message : "Couldn't save the kit in this browser."} Your new kit was downloaded as a backup file, so it isn't lost: add it back with Open a backup, in History.`,
         );
         return;
       }

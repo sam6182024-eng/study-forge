@@ -276,7 +276,7 @@ function MenuItem({
 const PERKS = [
   { icon: Smartphone, title: "Your kits on every device", text: "Make a kit on your laptop, review it on your phone." },
   { icon: Cloud, title: "Never lose a kit", text: "Clearing your browser or switching computers won't wipe your kits." },
-  { icon: Wifi, title: "Your own kit allowance", text: "Make kits even when school Wi-Fi has used up its shared limit." },
+  { icon: Wifi, title: "Your own hourly kits", text: "Make kits even when school Wi-Fi has used up its shared limit." },
 ];
 
 function SignInBody({ onCancel, cancelLabel }: { onCancel: () => void; cancelLabel: string }) {

@@ -38,7 +38,7 @@ export function parseImportedKit(text: string): StudyKit {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("That file isn't valid JSON.");
+    throw new Error("That file isn't a StudyForge backup.");
   }
   if (data && typeof data === "object" && "kit" in data && !("title" in data)) {
     data = (data as { kit: unknown }).kit;

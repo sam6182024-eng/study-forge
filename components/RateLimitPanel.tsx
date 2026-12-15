@@ -182,7 +182,7 @@ export function ApiKeyFallback({
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted">
             {keyRejected
-              ? `${message} Check it and paste it again, or go back to the shared key.`
+              ? `${message} Check it and paste it again, or go back to StudyForge's key.`
               : reason === "network_limit"
                 ? message
                 : reason === "daily_budget"
@@ -190,7 +190,7 @@ export function ApiKeyFallback({
                   : reason === "visitor_limit"
                     ? `${message} With your own free key there's no hourly limit here.`
                     : usingOwnKey
-                      ? `${message} StudyForge retried ${MAX_AUTO_RETRIES} times automatically and your own key is still rate limited. Wait a minute and try again, or paste a different key.`
+                      ? `${message} StudyForge retried ${MAX_AUTO_RETRIES} times automatically and your own key is still at Google's limit. Wait a minute and try again, or paste a different key.`
                       : `StudyForge tried every free AI service ${MAX_AUTO_RETRIES} more times and they're still busy. This usually clears within a few minutes, and your notes are still here: press Try again shortly. Explore the sample kit meanwhile, or paste your own free Gemini API key to skip the queue.`}
           </p>
         </div>
@@ -223,7 +223,7 @@ export function ApiKeyFallback({
         )}
         {(usingOwnKey || keyRejected) && (
           <button onClick={onUseSharedKey} className={SECONDARY}>
-            Use the shared key instead
+            Use StudyForge&apos;s key instead
           </button>
         )}
         <button onClick={onCancel} className={SECONDARY}>

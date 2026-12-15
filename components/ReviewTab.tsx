@@ -71,7 +71,7 @@ export function ReviewTab({
       <div className="rounded-2xl border border-line bg-bg/50 p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Review queue</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your review pile</p>
             <p className="mt-1 text-sm text-muted">
               {items.length === 0
                 ? "Flagged cards and missed questions show up here and stay after a refresh."
@@ -95,7 +95,7 @@ export function ReviewTab({
       {items.length === 0 && cleared > 0 ? (
         <div className="mt-6 rounded-2xl border border-good/30 bg-good-soft/50 p-6 text-center">
           <PartyPopper className="pop-in mx-auto size-8 text-good" />
-          <p className="mt-3 text-lg font-medium">Queue cleared</p>
+          <p className="mt-3 text-lg font-medium">Review pile cleared</p>
           <p className="mt-1 text-sm text-muted">
             You cleared {cleared} item{cleared === 1 ? "" : "s"}. Everything you flagged or missed is now sorted.
           </p>
@@ -322,8 +322,8 @@ function QuestionStep({
         >
           <p className={`font-semibold ${correct ? "text-good" : "text-bad"}`}>
             {correct
-              ? "Right this time. Cleared from the queue."
-              : `Not yet. The answer is ${LETTERS[question.correctIndex]}, and this stays in the queue.`}
+              ? "Right this time. It's off your review pile."
+              : `Not yet. The answer is ${LETTERS[question.correctIndex]}, so it stays in your review pile.`}
           </p>
           {!correct && (
             <p className="mt-2 font-medium">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { GraduationCap, Layers, ListChecks, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { examKey, removeExamPlan, saveExamPlan, type SavedKit } from "@/lib/store";
 import { addDays, useToday } from "@/lib/srs";
@@ -18,6 +18,7 @@ import {
   type PracticeSuggestion,
 } from "@/lib/exam-plan";
 import { FormattedText } from "./FormattedText";
+import { showToast } from "./Toast";
 import { dangerButton, ModalDialog, primaryButton, quietButton } from "./ModalDialog";
 import type { TabId } from "./Workspace";
 
@@ -241,7 +242,7 @@ function ExamCard({
               <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate text-sm font-medium">
                   {mock ? (
-                    `Mock exam: all ${quizKits} kits`
+                    `Practice exam: all ${quizKits} kits`
                   ) : (
                     <>Practice exam{many && <>: <FormattedText text={practiceKit.kit.title} /></>}</>
                   )}
@@ -255,7 +256,7 @@ function ExamCard({
                 onClick={mock ? onMock : () => onOpen(practiceKit.id, "quiz")}
                 className={`${smallButton} border border-line bg-surface hover:bg-surface-2`}
               >
-                <ListChecks className="size-4" /> {mock ? "Start mock exam" : "Take exam"}
+                <ListChecks className="size-4" /> {mock ? "Start practice exam" : "Take exam"}
               </button>
             </li>
           )}
@@ -267,7 +268,7 @@ function ExamCard({
           onClick={onMock}
           className="mt-3 flex items-center gap-1.5 text-xs text-muted transition hover:text-ink"
         >
-          <ListChecks className="size-3.5" /> Take a mock exam across all {quizKits} kits
+          <ListChecks className="size-3.5" /> Take a practice exam on all {quizKits} kits
         </button>
       )}
     </article>
@@ -279,7 +280,7 @@ function Readiness({ percent }: { percent: number }) {
   return (
     <div
       className="w-28 shrink-0 text-right"
-      title="Cards you know, mastery points passed and your latest practice exam score"
+      title="How ready you are: worked out from the cards you know, the mastery points you've passed and your latest practice exam score"
     >
       <p className="text-xs text-muted">
         <span className="text-sm font-semibold text-ink tabular-nums">{percent}%</span> ready
@@ -321,11 +322,27 @@ export function ExamDialog({
       onClose={onClose}
       labelId="exam-dialog-title"
       title={editing ? "Edit your test plan" : "Plan a test"}
-      description="Each day, Today's study shows what to do so you've covered everything by the test."
+      description="StudyForge will show you what to study each day, so you've covered everything by the test."
     >
       {/* Mounted only while open, so the form starts fresh each time. */}
       {open && <ExamForm editing={editing} history={history} today={today} preselect={preselect} onDone={onClose} />}
     </ModalDialog>
+  );
+}
+
+type Problems = { name?: string; date?: string; kits?: string; save?: string };
+
+const FIELD =
+  "mt-1.5 block w-full rounded-lg border bg-bg/60 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const INVALID = "border-bad";
+
+/** A field's own message, read out as soon as it appears. */
+function FieldProblem({ id, text }: { id: string; text?: string }) {
+  if (!text) return null;
+  return (
+    <p id={id} role="alert" className="mt-1.5 text-sm text-bad">
+      {text}
+    </p>
   );
 }
 
@@ -347,26 +364,69 @@ function ExamForm({
   const [chosen, setChosen] = useState<string[]>(
     editing ? editing.kits.map((k) => k.id) : preselect ? [preselect] : history.length === 1 ? [history[0].id] : [],
   );
-  const [problem, setProblem] = useState<string | null>(null);
-  // Any change may fix what was wrong, so the message waits for the next save.
-  const edit = <T,>(set: (value: T) => void) => (value: T) => {
-    setProblem(null);
-    set(value);
-  };
+  // What's wrong, field by field, all at once: one press of Save shows everything to fix.
+  const [problems, setProblems] = useState<Problems>({});
+  // Set on the first press until the plan is stored, so a double tap saves once.
+  const busy = useRef(false);
+  // Fixing a field clears its own message (and any save failure); the others stay until the next save.
+  const clear = (field: keyof Problems) =>
+    setProblems((current) => {
+      const next = { ...current };
+      delete next[field];
+      delete next.save;
+      return next;
+    });
+  const edit =
+    <T,>(field: keyof Problems, set: (value: T) => void) =>
+    (value: T) => {
+      clear(field);
+      set(value);
+    };
 
   function save(e: React.FormEvent) {
     e.preventDefault();
+    if (busy.current) return;
     const clean = cleanExamName(name);
-    const issue = !clean
-      ? "Give the test a name, like \"Biology test\"."
-      : examDateProblem(date, today) ?? (chosen.length === 0 ? "Choose at least one kit the test covers." : null);
-    if (issue || !clean) return setProblem(issue);
-    saveExamPlan(editing, { name: clean, date }, chosen);
+    const found: Problems = {};
+    if (!clean) found.name = "Give the test a name, like \"Biology test\".";
+    const dateIssue = examDateProblem(date, today);
+    if (dateIssue) found.date = dateIssue;
+    if (chosen.length === 0) found.kits = "Tick at least one kit this test covers.";
+    if (!clean || found.date || found.kits) {
+      setProblems(found);
+      // Take the student to the first thing to fix (it may be scrolled out of sight on a phone).
+      const first = found.name ? "exam-name" : found.date ? "exam-date" : "exam-kits";
+      document.getElementById(first)?.focus();
+      return;
+    }
+    busy.current = true;
+    // Saved in this browser (and synced to the account by the usual sync). Only a stored plan
+    // closes the form and says "saved"; if the browser refuses, nothing changes and the form
+    // stays open with everything still filled in.
+    if (!saveExamPlan(editing, { name: clean, date }, chosen)) {
+      busy.current = false;
+      setProblems({
+        save: "Your plan wasn't saved because your browser is out of space. Delete a kit you no longer need in History, then press Save again.",
+      });
+      return;
+    }
+    showToast(`Plan saved: ${clean} on ${shortDate(date)}.`);
+    onDone();
+  }
+
+  function remove(exam: ExamGroup) {
+    if (busy.current) return;
+    if (!removeExamPlan(exam)) {
+      setProblems({ save: "The plan couldn't be removed because your browser is out of space. Try again after deleting a kit you no longer need." });
+      return;
+    }
+    busy.current = true;
+    showToast(`Plan removed: ${exam.name}.`);
     onDone();
   }
 
   const toggle = (id: string) => {
-    setProblem(null);
+    clear("kits");
     setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   };
   const editingKey = editing?.key;
@@ -380,12 +440,15 @@ function ExamForm({
         <input
           id="exam-name"
           value={name}
-          onChange={(e) => edit(setName)(e.target.value)}
+          onChange={(e) => edit<string>("name", setName)(e.target.value)}
           maxLength={MAX_EXAM_NAME_CHARS}
           placeholder="e.g. Biology test"
           autoComplete="off"
-          className="mt-1.5 block w-full rounded-lg border border-line bg-bg/60 px-3 py-2 text-sm outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-accent"
+          aria-invalid={problems.name ? true : undefined}
+          aria-describedby={problems.name ? "exam-name-problem" : undefined}
+          className={`${FIELD} ${problems.name ? INVALID : "border-line"} placeholder:text-muted`}
         />
+        <FieldProblem id="exam-name-problem" text={problems.name} />
       </div>
       <div>
         <label htmlFor="exam-date" className="text-sm font-medium">
@@ -397,13 +460,21 @@ function ExamForm({
           value={date}
           min={today}
           max={addDays(today, MAX_DAYS_AHEAD)}
-          onChange={(e) => edit(setDate)(e.target.value)}
-          className="mt-1.5 block w-full rounded-lg border border-line bg-bg/60 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          onChange={(e) => edit<string>("date", setDate)(e.target.value)}
+          aria-invalid={problems.date ? true : undefined}
+          aria-describedby={problems.date ? "exam-date-problem" : undefined}
+          className={`${FIELD} ${problems.date ? INVALID : "border-line"}`}
         />
+        <FieldProblem id="exam-date-problem" text={problems.date} />
       </div>
-      <fieldset className="min-w-0">
-        <legend className="text-sm font-medium">Kits it covers</legend>
-        <ul className="mt-1.5 max-h-56 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+      <fieldset className="min-w-0" aria-describedby={problems.kits ? "exam-kits-problem" : undefined}>
+        <legend className="text-sm font-medium">Which kits are on this test?</legend>
+        <ul
+          id="exam-kits"
+          // Focusable only so a missing tick can take the student here.
+          tabIndex={-1}
+          className={`mt-1.5 max-h-56 divide-y divide-line overflow-y-auto rounded-lg border outline-none ${problems.kits ? INVALID : "border-line"}`}
+        >
           {history.map((saved) => {
             const elsewhere = saved.exam && examKey(saved.exam) !== editingKey ? saved.exam : null;
             return (
@@ -421,7 +492,7 @@ function ExamForm({
                     </span>
                     {elsewhere && (
                       <span className="block text-xs text-muted">
-                        Planned for {elsewhere.name}: choosing it moves it to this test.
+                        Already in your {elsewhere.name} plan. Ticking it moves it to this test.
                       </span>
                     )}
                   </span>
@@ -430,11 +501,12 @@ function ExamForm({
             );
           })}
         </ul>
+        <FieldProblem id="exam-kits-problem" text={problems.kits} />
       </fieldset>
 
-      {problem && (
-        <p role="alert" className="text-sm text-bad">
-          {problem}
+      {problems.save && (
+        <p role="alert" className="rounded-lg border border-bad/40 bg-bad-soft px-3 py-2 text-sm text-bad">
+          {problems.save}
         </p>
       )}
 
@@ -442,10 +514,7 @@ function ExamForm({
         {editing && (
           <button
             type="button"
-            onClick={() => {
-              removeExamPlan(editing);
-              onDone();
-            }}
+            onClick={() => remove(editing)}
             className={`${dangerButton} sm:mr-auto`}
           >
             <Trash2 className="size-4" /> Remove plan

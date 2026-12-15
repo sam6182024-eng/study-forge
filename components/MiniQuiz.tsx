@@ -65,7 +65,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
             ? `${Object.values(results).filter((s) => (s.correct / s.total) * 100 >= MASTERY_THRESHOLD).length} of ${Object.keys(results).length} points now mastered`
             : passed
               ? "Point mastered"
-              : `Needs review — ${MASTERY_THRESHOLD}% required`}
+              : `Not mastered yet: you need ${MASTERY_THRESHOLD}%`}
         </p>
 
         <ol className="mt-4 space-y-2">
@@ -187,7 +187,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
           }`}
         >
           <span className={`font-semibold ${isCorrect ? "text-good" : "text-bad"}`}>
-            {isCorrect ? "Correct! " : `Not quite — the answer is ${LETTERS[q.correctIndex]}. `}
+            {isCorrect ? "Correct! " : `Not quite. The answer is ${LETTERS[q.correctIndex]}. `}
           </span>
           <FormattedText text={q.explanation} />
         </div>

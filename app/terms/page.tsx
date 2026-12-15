@@ -44,7 +44,7 @@ export default function TermsPage() {
         </li>
         <li>
           Don&apos;t upload anything private or confidential, or anything with other people&apos;s personal details.
-          Making a kit sends your material to AI providers.
+          Making a kit sends your material to AI services.
         </li>
         <li>
           Your notes stay yours. StudyForge uses them only to make your kit, as the{" "}
@@ -53,7 +53,7 @@ export default function TermsPage() {
       </ul>
 
       <h2>Fair use</h2>
-      <p>StudyForge is free because its AI allowance is shared, so please:</p>
+      <p>StudyForge is free because everyone shares the same free AI, so please:</p>
       <ul>
         <li>
           Don&apos;t try to get around the hourly or daily limits, for example by clearing your browser over and over or
@@ -87,7 +87,7 @@ export default function TermsPage() {
       <h2>Keep your own copy</h2>
       <p>
         Kits are saved in your browser, and in your account if you sign in. StudyForge does what it can to keep them,
-        but can&apos;t promise they&apos;ll never be lost. For anything important, use <strong>Export JSON</strong> to
+        but can&apos;t promise they&apos;ll never be lost. For anything important, use <strong>Save backup</strong> to
         keep a copy.
       </p>
 

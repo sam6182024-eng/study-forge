@@ -156,8 +156,8 @@ async function charge(request: Request) {
     return {
       denied: jsonError(
         allowance.network
-          ? `Students on your network (often a whole school's Wi-Fi) have made ${kitCount(allowance.limit)} this hour, the most StudyForge allows from one network. Sign in to get your own allowance, or try again in ${wait}.`
-          : `You've made ${kitCount(allowance.limit)} this hour on the free tier. Try again in ${wait}, or use your own Gemini key.`,
+          ? `Students on your network (often a whole school's Wi-Fi) have made ${kitCount(allowance.limit)} this hour, the most StudyForge allows from one network. Sign in to get your own limit, or try again in ${wait}.`
+          : `You've made ${kitCount(allowance.limit)} this hour, the most StudyForge allows. Try again in ${wait}, or use your own Gemini key.`,
         429,
         allowance.network ? "network_limit" : "visitor_limit",
         allowance.retryAfterSeconds,
@@ -199,7 +199,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const message = issue?.path.includes("mimeType")
-      ? "Only PDF, PNG, JPG/JPEG and WEBP files are supported."
+      ? "StudyForge can read PDFs and photos (PNG, JPG or WEBP). Save other files as a PDF first."
       : (issue?.message ?? "Invalid request.");
     return jsonError(message, 400);
   }
@@ -332,7 +332,7 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     } catch (error) {
       if (error instanceof GeminiFilesError && (error.status === 404 || error.status === 403)) {
         return early(
-          jsonError("An uploaded file has expired or wasn't found. Please upload it again.", 400, "file_expired"),
+          jsonError("One of your files is no longer available. Add it again, then press Create.", 400, "file_expired"),
         );
       }
       throw error;
@@ -343,14 +343,14 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
       const size = Number(file.sizeBytes ?? 0);
       total += size;
       if (!(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.mimeType)) {
-        return early(jsonError("Only PDF, PNG, JPG/JPEG and WEBP files are supported.", 400));
+        return early(jsonError("StudyForge can read PDFs and photos (PNG, JPG or WEBP). Save other files as a PDF first.", 400));
       }
       if (size > MAX_FILE_BYTES) {
-        return early(jsonError(`Files must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413));
+        return early(jsonError(`Each file must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413));
       }
     }
     if (total > MAX_TOTAL_BYTES) {
-      return early(jsonError(`Files are too large together (max ${MAX_TOTAL_BYTES / 1024 / 1024} MB).`, 413));
+      return early(jsonError(`These files are too big together. The most is ${MAX_TOTAL_BYTES / 1024 / 1024} MB in total.`, 413));
     }
 
     hash = filesCacheKey(
@@ -495,7 +495,7 @@ function errorResponse(error: unknown) {
     error instanceof UnusableKitError
   ) {
     return jsonError(
-      "The AI couldn't produce a valid study kit from this material. Try again, or try clearer or shorter notes.",
+      "The AI couldn't make a complete kit from this material. Try again, or use clearer or shorter notes.",
       502,
     );
   }
@@ -516,19 +516,21 @@ function errorResponse(error: unknown) {
     }
     // Only when Google names the key: other 403s (model or project access) are not key problems.
     if (isInvalidKeyError(`${error.message} ${error.responseBody ?? ""}`)) {
-      return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
+      return jsonError("Google didn't accept that Gemini API key. Check you copied all of it.", 401, "invalid_key");
     }
     if (status === 400 && /schema/i.test(error.message)) {
       // Our output schema was rejected, not the user's material: a server-side bug.
-      return jsonError("The AI rejected the study kit format. This is a bug in StudyForge.", 500);
+      return jsonError("Something went wrong on our side while making your kit. Your notes are still here: try again in a moment.", 500);
     }
     if (status === 400) {
       return jsonError(
-        "The AI provider rejected this material. Make sure files are valid, readable PDFs or images.",
+        "The AI couldn't read this material. Check that your files open normally as PDFs or photos, then try again.",
         400,
       );
     }
-    return jsonError(`AI provider error: ${error.message}`, 502);
+    // Students get a plain message; Google's own wording goes to the server log for debugging.
+    console.error("[generate-study-kit] AI call failed:", status, error.message);
+    return jsonError("The AI service ran into a problem. Your notes are still here: try again in a moment.", 502);
   }
   if (error instanceof GeminiFilesError) {
     if (isTemporaryStatus(error.status)) {
@@ -537,11 +539,12 @@ function errorResponse(error: unknown) {
         : jsonError(BUSY_MESSAGE, 503, "overloaded");
     }
     if (error.keyInvalid) {
-      return jsonError("That Gemini API key was rejected by Google.", 401, "invalid_key");
+      return jsonError("Google didn't accept that Gemini API key. Check you copied all of it.", 401, "invalid_key");
     }
-    return jsonError(error.message, 502);
+    console.error("[generate-study-kit] Gemini files:", error.status, error.message);
+    return jsonError("Google couldn't read one of your files. Check it opens normally, then try again.", 502);
   }
-  return jsonError("Something went wrong while generating your study kit.", 500);
+  return jsonError("Something went wrong while making your study kit. Try again in a moment.", 500);
 }
 
 

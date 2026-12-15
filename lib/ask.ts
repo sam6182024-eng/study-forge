@@ -24,7 +24,7 @@ export async function askKit(
   if (!res.body || !res.headers.get("content-type")?.includes(ASK_STREAM_TYPE)) {
     // Cached answers come back whole.
     const json = (await res.json().catch(() => null)) as { answer?: string } | null;
-    if (!json?.answer) throw new ApiError("The server returned an empty answer.", 502, "other", null);
+    if (!json?.answer) throw new ApiError("No answer came back. Please try again.", 502, "other", null);
     onText(json.answer);
     return json.answer;
   }

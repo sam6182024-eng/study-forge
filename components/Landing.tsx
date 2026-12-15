@@ -72,8 +72,8 @@ export function HeroCopy({ onCreate, onSample }: Actions) {
         Stop guessing what to study. <span className="text-accent">Start preparing to pass.</span>
       </h1>
       <p className="mt-5 max-w-xl text-lg leading-8 text-muted">
-        Upload your notes, PDFs, or lecture slides. StudyForge transforms them into personalized summaries, flashcards,
-        practice exams, and a day-by-day study plan built around your test date.
+        Upload your notes, PDFs, or lecture slides. StudyForge turns them into summaries, flashcards,
+        practice exams, and a day-by-day study plan that fits your test date.
       </p>
       <div className="mt-8 flex flex-col gap-3 min-[460px]:flex-row">
         <button type="button" onClick={onCreate} data-cta="" className={primaryCta}>
@@ -338,24 +338,24 @@ const BENEFITS = [
   {
     icon: BookOpen,
     title: "Smart Summaries",
-    text: "Turn lengthy notes into concise study material.",
-    detail: "The big picture, the key sections, terms people mix up, memory tricks and a glossary.",
+    text: "Turn long notes into short, clear study notes.",
+    detail: "The big picture, the key sections, terms people mix up, memory tricks and a list of key words.",
   },
   {
     icon: Layers,
     title: "AI Flashcards",
-    text: "Remember important concepts with targeted revision.",
-    detail: "Spaced repetition brings each card back just before you'd forget it.",
+    text: "Remember the key ideas, one card at a time.",
+    detail: "Each card comes back just before you'd forget it, so it sticks.",
   },
   {
     icon: ListChecks,
     title: "Practice Exams",
-    text: "Test your knowledge before the real exam.",
+    text: "Test yourself before the real exam.",
     detail: "Every answer is explained, and the questions you miss go to a review pile.",
   },
   {
     icon: CalendarCheck,
-    title: "Personalized Study Plans",
+    title: "Your Study Plan",
     text: "Know what to study every day until test day.",
     detail: "Add your test date to get each day's cards, mastery points and practice exams.",
   },
@@ -399,7 +399,7 @@ const STEPS = [
   },
   {
     icon: Sparkles,
-    title: "Generate your personalized study kit",
+    title: "Get your study kit",
     text: "StudyForge reads your material and writes a summary, flashcards, a practice exam and mastery points, usually in about a minute.",
   },
   {
@@ -460,7 +460,7 @@ const TRUST = [
   {
     icon: ShieldCheck,
     title: "Plain talk about AI",
-    text: "Kits are written by AI providers on their free tiers, and some may use what they're sent to improve their models. Keep private or confidential material out of your uploads.",
+    text: "Kits are written by AI services on their free plans, and some may use what they're sent to improve their AI. Don't upload anything private or secret.",
   },
 ];
 
@@ -507,11 +507,11 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode }[] {
     },
     {
       q: "Is StudyForge free?",
-      a: `Yes. There's no paid plan and no trial. To share the free AI fairly, each person can make up to ${kitsPerHour} kits an hour (on school Wi-Fi, everyone on the network shares that). Signing in with Google gives you an allowance of your own, and you can add your own free Gemini API key if you need more.`,
+      a: `Yes. There's no paid plan and no trial. To share the free AI fairly, each person can make up to ${kitsPerHour} kits an hour (on school Wi-Fi, everyone on the network shares that). Signing in with Google gives you a limit of your own, and you can add your own free Gemini API key if you need more.`,
     },
     {
       q: "Do I need an account?",
-      a: "No. Open the page and make a kit; nothing asks for your name or email. Signing in with Google is optional: it keeps your kits on all your devices and gives you your own hourly allowance.",
+      a: "No. Open the page and make a kit; nothing asks for your name or email. Signing in with Google is optional: it keeps your kits on all your devices and gives you your own hourly limit.",
     },
     {
       q: "What file types are supported?",
@@ -526,8 +526,8 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode }[] {
       a: (
         <>
           <ul className="list-disc space-y-1 pl-5">
-            <li>A summary: the big picture, key sections, terms people mix up, memory tricks and a glossary.</li>
-            <li>Flashcards with spaced repetition.</li>
+            <li>A summary: the big picture, key sections, terms people mix up, memory tricks and a list of key words.</li>
+            <li>Flashcards that come back just before you&apos;d forget them (this is called spaced repetition).</li>
             <li>A practice exam with explanations, plus a review pile for the questions you miss.</li>
             <li>Mastery points: the main ideas, each with a short quiz.</li>
             <li>Ask your kit: questions answered from your notes.</li>
@@ -540,21 +540,22 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode }[] {
       ),
     },
     {
-      q: "How long does generation take?",
+      q: "How long does it take to make a kit?",
       a: "Usually about a minute. The summary appears as it's written, so you can start reading before the flashcards and exam are done. Long or scanned files can take longer, and if the free AI service is busy, StudyForge waits and tries again for you.",
     },
     {
       q: "Where are my study kits saved?",
-      a: "In your browser, on the device you made them on. Open them from History at the top of the page; saved kits open offline too. To use them elsewhere, sign in with Google, export them, or share a read-only link.",
+      a: "In your browser, on the device you made them on. Open them from History at the top of the page; saved kits open offline too. To use them elsewhere, sign in with Google, save a backup file, or share a link.",
     },
     {
       q: "Are my notes private?",
       a: (
         <>
           Your kits stay in your browser, and uploaded files are deleted from Google once your kit is made. But making
-          a kit sends your material to AI providers on their free tiers, and some may use it to improve their models,
-          so don&apos;t upload anything private or confidential. A finished kit is also cached on our server for 30
-          days, filed under a fingerprint of the material, so the same notes don&apos;t cost a second AI call. The{" "}
+          a kit sends your material to AI services on their free plans, and some may use it to improve their AI, so
+          don&apos;t upload anything private or secret. A finished kit is also kept on our server for 30 days, labelled
+          with a code worked out from your material (not the material itself), so the same notes don&apos;t need a
+          second AI call. The{" "}
           <Link href="/privacy" className="text-accent underline underline-offset-4">
             privacy page
           </Link>{" "}
@@ -620,7 +621,7 @@ function FinalCta({ onCreate }: { onCreate: () => void }) {
             Your Next Exam Starts With Better Preparation.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-muted sm:text-lg">
-            Turn your notes into a personalized study kit and start preparing smarter today.
+            Turn your notes into a study kit made just for you, and start preparing today.
           </p>
           <button type="button" onClick={onCreate} data-cta="" className={`${primaryCta} mt-8`}>
             Create Your Free Study Kit <ArrowRight className="size-4" aria-hidden />

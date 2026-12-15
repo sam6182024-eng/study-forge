@@ -426,7 +426,7 @@ export function InputCard({
                                 · <LoaderCircle className="size-3 animate-spin" aria-hidden /> counting pages
                               </>
                             ) : pages === null ? (
-                              " · page count unavailable"
+                              " · couldn't count pages"
                             ) : (
                               ` · ${pages} page${pages === 1 ? "" : "s"}`
                             ))}
