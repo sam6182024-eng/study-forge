@@ -18,6 +18,7 @@ import {
   Sparkles,
   Trash2,
   UserRound,
+  UsersRound,
 } from "lucide-react";
 import { MAX_FILE_BYTES, MAX_FILES, MAX_PAGES, MAX_PASTE_CHARS } from "@/lib/schema";
 import { SAMPLE_KIT } from "@/lib/sample-kit";
@@ -433,6 +434,23 @@ function HowItWorks() {
             </li>
           ))}
         </ol>
+        <p className="mx-auto mt-12 flex max-w-2xl items-start gap-3 rounded-2xl border border-line bg-surface p-5 text-sm leading-6 text-muted shadow-card sm:items-center">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+            <UsersRound className="size-5" aria-hidden />
+          </span>
+          <span>
+            <strong className="font-semibold text-ink">Teaching a class?</strong> Make one kit from your notes, then
+            share it with a link or a QR code on the board. Students don&apos;t need to sign up.{" "}
+            <a
+              href="#faq-teachers"
+              // Opens the answer too; not every browser opens a <details> it jumps to.
+              onClick={() => document.getElementById("faq-teachers")?.setAttribute("open", "")}
+              className="font-medium text-accent underline-offset-4 hover:underline"
+            >
+              See how
+            </a>
+          </span>
+        </p>
       </div>
     </section>
   );
@@ -499,7 +517,7 @@ function TrustAndPrivacy() {
 
 /* ---------------- FAQ ---------------- */
 
-function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode }[] {
+function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode; id?: string }[] {
   return [
     {
       q: "What is StudyForge?",
@@ -512,6 +530,24 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode }[] {
     {
       q: "Do I need an account?",
       a: "No. Open the page and make a kit; nothing asks for your name or email. Signing in with Google is optional: it keeps your kits on all your devices and gives you your own hourly limit.",
+    },
+    {
+      id: "faq-teachers",
+      q: "I'm a teacher. Can my whole class use one kit?",
+      a: (
+        <>
+          <p>
+            Yes. Make a kit from your notes, open it and press <strong className="font-medium text-ink">Share kit</strong>.
+            Then send the link to your class group chat, or show the QR code on the board for students to scan.
+          </p>
+          <p className="mt-2">
+            Students don&apos;t need an account. They can study the kit straight away, and{" "}
+            <strong className="font-medium text-ink">Save to my kits</strong> keeps track of their own flashcards and
+            scores. Everyone gets the same kit, so you can check it once before you share it. The link shows the kit as
+            it was when you shared it and keeps working for at least 180 days.
+          </p>
+        </>
+      ),
     },
     {
       q: "What file types are supported?",
@@ -572,8 +608,8 @@ function Faq({ kitsPerHour }: { kitsPerHour: number }) {
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
         <SectionHeading id="faq-title" eyebrow="FAQ" title="Frequently asked questions" />
         <div className="faq mt-12 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-          {faqItems(kitsPerHour).map(({ q, a }) => (
-            <details key={q} name="faq" className="group">
+          {faqItems(kitsPerHour).map(({ q, a, id }) => (
+            <details key={q} id={id} name="faq" className="group">
               <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-4 px-5 py-4 text-start text-[15px] font-medium transition hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-6">
                 {q}
                 <ChevronDown className="faq-chevron size-4 shrink-0 text-muted transition-transform" aria-hidden />
