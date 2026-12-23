@@ -1,6 +1,7 @@
 import { rejectBots } from "@/lib/bot-check";
 import { z } from "zod";
 import { normaliseLearningPoints, storedKitSchema, upgradeStoredKit } from "@/lib/schema";
+import { withoutPageRefs } from "@/lib/page-refs";
 import { isShared, saveSharedKit, shareIdFor } from "@/lib/share-store";
 import { describeWait, takeShare } from "@/lib/visitor-limit";
 import { limitKey } from "@/lib/limit-key";
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return jsonError("That isn't a valid study kit.", 400);
 
   // Only what the page shows: the same cleanup imported kits get.
-  const kit = normaliseLearningPoints(upgradeStoredKit(parsed.data.kit));
+  const kit = withoutPageRefs(normaliseLearningPoints(upgradeStoredKit(parsed.data.kit)));
   const id = shareIdFor(kit);
 
   try {

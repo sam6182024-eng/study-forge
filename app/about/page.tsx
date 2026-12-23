@@ -46,8 +46,9 @@ export default function AboutPage() {
         StudyForge as an app. If you like, sign in with Google to keep your kits on all your devices.
       </p>
       <p>
-        AI can make mistakes, so check anything important against your own notes. If a flashcard or exam question
-        looks wrong, use the <strong>Report a problem</strong> button next to it.
+        AI can make mistakes, so check anything important against your own notes. Kits made from PDFs with text or
+        PowerPoint slides usually name the page or slide an answer comes from, so you know where to look. If a
+        flashcard or exam question looks wrong, use the <strong>Report a problem</strong> button next to it.
       </p>
 
       <h2>Contact</h2>

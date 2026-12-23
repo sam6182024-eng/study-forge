@@ -255,6 +255,9 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         if (prepared.kind === "text") {
           generating();
           result = await generateKitFromText(prepared.text, names, settings, userKey, setPreview);
+          // The pages' own text is here, so look up where each answer comes from.
+          const { addPageRefs } = await import("@/lib/page-refs");
+          result = { ...result, kit: addPageRefs(result.kit, prepared.text, names) };
         } else {
           // Files go straight from the browser to Google; only references reach our API.
           const refs = await uploadFiles(

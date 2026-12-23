@@ -7,6 +7,8 @@
  * they load only when a PDF is actually added.
  */
 
+import { joinItems } from "./pdf-lines";
+
 type PdfJs = typeof import("pdfjs-dist");
 let pdfjsPromise: Promise<PdfJs> | null = null;
 
@@ -42,11 +44,7 @@ type PdfDocument = Awaited<ReturnType<typeof openPdf>>["doc"];
 async function pageText(doc: PdfDocument, n: number) {
   const page = await doc.getPage(n);
   const content = await page.getTextContent();
-  let text = "";
-  for (const item of content.items) {
-    if (!("str" in item)) continue;
-    text += item.str + (item.hasEOL ? "\n" : " ");
-  }
+  const text = joinItems(content.items.filter((item) => "str" in item));
   page.cleanup();
   return text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }

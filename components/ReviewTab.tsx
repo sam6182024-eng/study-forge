@@ -10,6 +10,7 @@ import {
   type SavedKit,
 } from "@/lib/store";
 import { FormattedText } from "./FormattedText";
+import { PageRef } from "./PageRef";
 
 const LETTERS = "ABCDEF";
 
@@ -217,6 +218,7 @@ function CardStep({
           <div className="mt-4 rounded-xl border border-accent/30 bg-accent-soft p-4">
             <p className="text-xs font-medium uppercase tracking-wider text-accent">Answer</p>
             <p className="mt-2 leading-relaxed"><FormattedText text={card.back} /></p>
+            <PageRef page={card.page} />
           </div>
         )}
       </div>
@@ -333,6 +335,7 @@ function QuestionStep({
           <p className={correct ? "mt-1" : "mt-0.5"}>
             <FormattedText text={question.explanation} />
           </p>
+          <PageRef page={question.page} />
           {!correct && onExplain && (
             <button
               onClick={() => onExplain(question, picked)}

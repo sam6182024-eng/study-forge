@@ -18,6 +18,7 @@ import { noteRatingActivity, requestRatingPrompt, setStudying } from "@/lib/rati
 import { setTypeAnswers, useTypeAnswers } from "@/lib/type-answers";
 import { ReportProblem } from "./ReportProblem";
 import { FormattedText } from "./FormattedText";
+import { PageRef } from "./PageRef";
 import {
   daysBetween,
   describeDays,
@@ -421,6 +422,7 @@ function TypedCard({
             <p className="mt-2 leading-relaxed wrap-anywhere">
               <FormattedText text={card.back} />
             </p>
+            <PageRef page={card.page} />
           </div>
           <p className="text-sm text-muted sm:col-span-2">Compare the two, then choose how well you knew it.</p>
         </div>
@@ -638,6 +640,7 @@ export function FlipCard({
           <p className="m-auto max-h-full overflow-y-auto text-center text-lg leading-relaxed">
             <FormattedText text={card.back} />
           </p>
+          <PageRef page={card.page} className="mb-1 justify-center" />
           <span className="text-center text-xs text-ink/75">
             <span className="pointer-coarse:hidden">Click or press Space to flip back</span>
             <span className="pointer-fine:hidden">Tap to flip back</span>

@@ -118,7 +118,18 @@ export type Summary = GeneratedKit["summary"] & {
   keyPoints?: string[];
 };
 
-export type StudyKit = Omit<GeneratedKit, "summary"> & { summary: Summary };
+/**
+ * Where in the student's file an item comes from, such as "PDF page 12". Found by the browser after
+ * the kit is made (lib/page-refs.ts), never by the AI, and missing when it isn't sure.
+ */
+type Paged = { page?: string };
+
+export type StudyKit = Omit<GeneratedKit, "summary" | "flashcards" | "quiz" | "learningPoints"> & {
+  summary: Summary;
+  flashcards: (GeneratedKit["flashcards"][number] & Paged)[];
+  quiz: (GeneratedKit["quiz"][number] & Paged)[];
+  learningPoints: LearningPoint[];
+};
 
 /** Upper limits, enforced after generation by normaliseKit. */
 export const KIT_LIMITS = {
@@ -254,6 +265,9 @@ function matchTopic(topic: string | undefined, sections: { heading: string }[]) 
   return sections.find((s) => key(s.heading) === wanted)?.heading.trim() ?? "";
 }
 
+/** A file name can be 300 characters. An odd value is dropped rather than refusing the whole kit. */
+const page = z.string().max(400).optional().catch(undefined);
+
 /**
  * Validates kits from outside the app's own fresh generations: imported files,
  * shared links and the server cache. Accepts the current summary format and
@@ -283,7 +297,7 @@ export const storedKitSchema = z.object({
     memoryTricks: z.array(z.string()).default([]),
     keyTerms: z.array(keyTermSchema).default([]),
   }),
-  flashcards: z.array(flashcardSchema).min(1),
+  flashcards: z.array(flashcardSchema.extend({ page })).min(1),
   quiz: z
     .array(
       quizQuestionSchema.extend({
@@ -291,11 +305,17 @@ export const storedKitSchema = z.object({
         correctIndex: z.number().int().min(0),
         // Kits made before exam topics existed.
         topic: z.string().default(""),
+        page,
       }),
     )
     .min(1),
   learningPoints: z
-    .array(learningPointSchema.extend({ example: z.string().default("") }))
+    .array(
+      learningPointSchema.extend({
+        example: z.string().default(""),
+        miniQuiz: z.array(miniQuestionSchema.extend({ page })),
+      }),
+    )
     .default([]),
 });
 
@@ -347,7 +367,9 @@ export function upgradeStoredKit(kit: LooseKit): StudyKit {
 
 export type Flashcard = StudyKit["flashcards"][number];
 export type QuizQuestion = StudyKit["quiz"][number];
-export type LearningPoint = z.infer<typeof learningPointSchema>;
+export type LearningPoint = Omit<z.infer<typeof learningPointSchema>, "miniQuiz"> & {
+  miniQuiz: (z.infer<typeof miniQuestionSchema> & Paged)[];
+};
 export type MiniQuestion = LearningPoint["miniQuiz"][number];
 
 /** A file the browser has already uploaded to the Gemini Files API. */

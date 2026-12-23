@@ -31,6 +31,7 @@ import { noteRatingActivity, requestRatingPrompt, setStudying } from "@/lib/rati
 import { noteStudied } from "@/lib/sign-in-prompt";
 import { topicScores, type WeakTopic } from "@/lib/insights";
 import { FormattedText } from "./FormattedText";
+import { PageRef } from "./PageRef";
 import { ReportProblem } from "./ReportProblem";
 import { ExamHistoryChart, TopicBreakdown, WeakTopicList } from "./ExamProgress";
 
@@ -507,6 +508,7 @@ export function QuizTab({
                     )}
                     <p className="mt-1 text-good">Correct: <FormattedText text={item.options[item.correctIndex]} /></p>
                     <p className="mt-2 leading-6 text-muted"><FormattedText text={item.explanation} /></p>
+                    <PageRef page={item.page} />
                     {!ok && onExplain && (
                       <button
                         onClick={() => onExplain(item, answers[item.id])}
@@ -614,13 +616,17 @@ export function QuizTab({
             {isCorrect ? "Correct!" : `Not quite. The answer is ${LETTERS[q.correctIndex]}.`}
           </p>
           {isCorrect ? (
-            <p className="mt-1"><FormattedText text={q.explanation} /></p>
+            <>
+              <p className="mt-1"><FormattedText text={q.explanation} /></p>
+              <PageRef page={q.page} />
+            </>
           ) : (
             <>
               <p className="mt-2 font-medium">
                 Why {LETTERS[q.correctIndex]} (<FormattedText text={q.options[q.correctIndex]} />) is right:
               </p>
               <p className="mt-0.5"><FormattedText text={q.explanation} /></p>
+              <PageRef page={q.page} />
               {saver && (
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                   <RotateCcw className="size-3.5" /> This goes to Review when you finish, so you can try it again.

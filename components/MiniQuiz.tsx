@@ -5,6 +5,7 @@ import { ChevronRight, CircleCheck, CircleX, X } from "lucide-react";
 import type { MiniQuestion } from "@/lib/schema";
 import { MASTERY_THRESHOLD } from "@/lib/store";
 import { FormattedText } from "./FormattedText";
+import { PageRef } from "./PageRef";
 
 const LETTERS = "ABCDEF";
 
@@ -190,6 +191,7 @@ export function MiniQuiz({ items, onComplete, onClose, resultActions, showPointL
             {isCorrect ? "Correct! " : `Not quite. The answer is ${LETTERS[q.correctIndex]}. `}
           </span>
           <FormattedText text={q.explanation} />
+          <PageRef page={q.page} />
         </div>
       )}
 
