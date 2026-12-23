@@ -71,6 +71,11 @@ export default function PrivacyPage() {
           error they&apos;re kept so a retry can use them; Google deletes any file left behind after 48 hours.
         </li>
         <li>
+          Word and PowerPoint files are opened in your browser and never uploaded. Only their text, including
+          speaker notes, is sent, and it&apos;s handled like pasted text. If you add photos or scanned pages to the
+          same kit, that text goes to Google&apos;s file service with them.
+        </li>
+        <li>
           Free plans come with each AI company&apos;s own rules, and some let the company use what&apos;s sent to
           improve its AI. That&apos;s why private or confidential material shouldn&apos;t go in.
         </li>

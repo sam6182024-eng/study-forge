@@ -53,7 +53,7 @@ const secondaryCta =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 text-[15px] font-medium text-ink shadow-card transition hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 const HERO_FACTS = [
-  "PDFs, slides and photos",
+  "PDFs, Word, slides, photos",
   "Handwritten notes work",
   "Ready in about a minute",
   "Kits saved in your browser",
@@ -396,7 +396,7 @@ const STEPS = [
   {
     icon: CloudUpload,
     title: "Upload your notes",
-    text: "Drop in a PDF, lecture slides saved as a PDF, or a photo of handwritten notes. Or paste the text.",
+    text: "Drop in a PDF, a Word document, PowerPoint slides or a photo of handwritten notes. Or paste the text.",
   },
   {
     icon: Sparkles,
@@ -468,7 +468,7 @@ const TRUST = [
   {
     icon: Trash2,
     title: "Uploaded files are deleted",
-    text: "PDFs and photos go from your browser straight to Google's Gemini to be read, and StudyForge deletes them as soon as your kit is made. Your original files aren't kept.",
+    text: "PDFs and photos go from your browser straight to Google's Gemini to be read, and StudyForge deletes them as soon as your kit is made. Word and PowerPoint files are read in your browser, and only their text is sent. Your original files aren't kept.",
   },
   {
     icon: UserRound,
@@ -551,7 +551,7 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode; id?: st
     },
     {
       q: "What file types are supported?",
-      a: `PDFs (including lecture slides saved as a PDF) and photos in PNG, JPG or WEBP. Each kit can use up to ${MAX_FILES} files and ${MAX_PAGES} pages, with files up to ${MB(MAX_FILE_BYTES)} each. You can also paste up to ${MAX_PASTE_CHARS.toLocaleString(LOCALE)} characters of text. PowerPoint and Word files need to be saved as a PDF first.`,
+      a: `PDFs, Word documents (.docx), PowerPoint slides (.pptx) and photos in PNG, JPG or WEBP. Each kit can use up to ${MAX_FILES} files and ${MAX_PAGES} PDF pages or photos, with files up to ${MB(MAX_FILE_BYTES)} each. You can also paste up to ${MAX_PASTE_CHARS.toLocaleString(LOCALE)} characters of text. Only the text of Word and PowerPoint files is read: if the pictures matter, save the file as a PDF first. Older .doc and .ppt files need saving as .docx, .pptx or PDF.`,
     },
     {
       q: "Can I upload handwritten notes?",

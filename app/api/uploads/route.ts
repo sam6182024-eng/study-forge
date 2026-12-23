@@ -1,6 +1,6 @@
 import { rejectBots } from "@/lib/bot-check";
 import { z } from "zod";
-import { ACCEPTED_MIME_TYPES, MAX_FILE_BYTES } from "@/lib/schema";
+import { MAX_FILE_BYTES, UPLOAD_MIME_TYPES } from "@/lib/schema";
 import {
   GeminiFilesError,
   InvalidUserKeyError,
@@ -16,7 +16,7 @@ import { BUDGET_MESSAGE, budgetLeft } from "@/lib/ai-budget";
 
 const requestSchema = z.object({
   name: z.string().min(1).max(300),
-  mimeType: z.enum(ACCEPTED_MIME_TYPES),
+  mimeType: z.enum(UPLOAD_MIME_TYPES),
   size: z.number().int().positive().max(MAX_FILE_BYTES),
 });
 
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     if (issue?.path[0] === "mimeType") {
-      return jsonError("StudyForge can read PDFs and photos (PNG, JPG or WEBP). Save other files as a PDF first.", 400);
+      return jsonError("StudyForge can read PDFs, Word and PowerPoint files, and photos (PNG, JPG or WEBP). Save other files as a PDF first.", 400);
     }
     if (issue?.path[0] === "size") {
       return jsonError(`Each file must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413);

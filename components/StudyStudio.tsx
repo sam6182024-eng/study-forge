@@ -34,7 +34,7 @@ import { initFake429FromUrl } from "@/lib/dev-fake-429";
 import { Header } from "./Header";
 import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
-import { InputCard, inputProblem, pageRange, type InputMode, type PendingFile } from "./InputCard";
+import { chosenText, InputCard, inputProblem, isOffice, pageRange, type InputMode, type PendingFile } from "./InputCard";
 import { HeroCopy, LandingSections, StickyCta } from "./Landing";
 import { showToast } from "./Toast";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
@@ -80,8 +80,12 @@ type PreparedFiles =
 
 const isPdf = (f: PendingFile) => f.file.type === "application/pdf";
 
-/** Name saved with the kit, with the page range when only part of a PDF was used. */
+/** Name saved with the kit, with the page or slide range when only part of a file was used. */
 function sourceName(f: PendingFile) {
+  if (isOffice(f)) {
+    const { from, to } = pageRange(f);
+    return from === 1 && to === f.pages ? f.file.name : `${f.file.name} (slides ${from}–${to})`;
+  }
   if (!isPdf(f) || typeof f.pages !== "number") return f.file.name;
   const { from, to } = pageRange(f);
   return from === 1 && to === f.pages ? f.file.name : `${f.file.name} (pp. ${from}–${to})`;
@@ -89,17 +93,17 @@ function sourceName(f: PendingFile) {
 
 /**
  * PDFs with a text layer are sent as text (cheaper, and the free text models
- * can read it). Images and scanned PDFs are uploaded for Gemini to read, with
- * PDFs cut down to the chosen pages first.
+ * can read it), and so are Word and PowerPoint files. Images and scanned PDFs are uploaded for Gemini to read, with
+ * PDFs cut down to the chosen pages first; Word or slide text beside them goes along as a text file.
  */
 async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
   const names = files.map(sourceName);
   const { extractPdfText, slicePdf } = await import("@/lib/pdf-client");
-  if (files.every((f) => isPdf(f) && typeof f.pages === "number")) {
+  if (files.every((f) => isOffice(f) || (isPdf(f) && typeof f.pages === "number"))) {
     const texts: string[] = [];
     for (const f of files) {
       const { from, to } = pageRange(f);
-      const text = await extractPdfText(f.file, from, to).catch(() => null);
+      const text = isOffice(f) ? chosenText(f) : await extractPdfText(f.file, from, to).catch(() => null);
       if (text === null) break;
       texts.push(files.length > 1 ? `=== ${names[texts.length]} ===\n${text}` : text);
     }
@@ -110,12 +114,15 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
   }
   const prepared = await Promise.all(
     files.map(async (f) => {
+      if (isOffice(f)) return new File([chosenText(f)], `${f.file.name}.txt`, { type: "text/plain" });
       if (!isPdf(f) || typeof f.pages !== "number") return f.file;
       const { from, to } = pageRange(f);
       return slicePdf(f.file, from, to).catch(() => f.file);
     }),
   );
   const pages = files.reduce((n, f) => {
+    // About a page for every 3,000 characters.
+    if (isOffice(f)) return n + Math.ceil(chosenText(f).length / 3_000);
     if (!isPdf(f) || typeof f.pages !== "number") return n + 1;
     const { from, to } = pageRange(f);
     return n + to - from + 1;

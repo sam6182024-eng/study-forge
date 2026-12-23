@@ -366,6 +366,12 @@ export const ACCEPTED_MIME_TYPES = [
   "image/webp",
 ] as const;
 
+/**
+ * What may be uploaded. Word and PowerPoint text joins as plain text when a kit also has photos or
+ * scanned pages, which only Gemini can read; students can't add .txt files themselves.
+ */
+export const UPLOAD_MIME_TYPES = [...ACCEPTED_MIME_TYPES, "text/plain"] as const;
+
 // Files go straight from the browser to the Gemini Files API, so these are
 // Gemini's limits rather than this server's: PDFs are capped at 50 MB.
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -375,7 +381,9 @@ export const MAX_FILES = 10;
 
 /** Longest text a student can paste. */
 export const MAX_PASTE_CHARS = 15_000;
-/** Longest text the API accepts (text extracted from up to MAX_PAGES PDF pages). */
+/** Longest text the API accepts (text extracted from PDF pages, Word documents and slides). */
 export const MAX_TEXT_CHARS = 60_000;
+/** The same limit for text sent as a file: up to 4 bytes a character. */
+export const MAX_TEXT_FILE_BYTES = MAX_TEXT_CHARS * 4;
 /** Most PDF pages (plus images, one page each) per generation. */
 export const MAX_PAGES = 15;

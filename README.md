@@ -18,7 +18,8 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## AI providers and environment variables
 
-Text kits (pasted notes and PDFs with a text layer) go through a free-tier fallback chain, skipping any
+Text kits (pasted notes, PDFs with a text layer, and Word and PowerPoint files, whose text is read in the
+browser by `lib/office-text.ts`) go through a free-tier fallback chain, skipping any
 provider without a key: **Groq** → **Mistral** → **OpenRouter (`:free` models)** → **Gemini** → a backup Gemini model.
 A free provider that fails (rate limited, removed, or no output within 25s) is skipped for a while, so later
 kits don't wait on it. Kits stream to the browser: the summary appears while flashcards and questions are

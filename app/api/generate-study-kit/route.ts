@@ -9,11 +9,11 @@ import {
 } from "ai";
 import { z } from "zod";
 import {
-  ACCEPTED_MIME_TYPES,
   DETAIL_LEVELS,
   MAX_FILE_BYTES,
   MAX_FILES,
   MAX_TEXT_CHARS,
+  MAX_TEXT_FILE_BYTES,
   MAX_TOTAL_BYTES,
   type DetailLevel,
   type KitOptions,
@@ -24,6 +24,7 @@ import {
   MAX_FOCUS_CHARS,
   MAX_PAGES,
   type StudyKit,
+  UPLOAD_MIME_TYPES,
 } from "@/lib/schema";
 import {
   deleteFile,
@@ -83,7 +84,7 @@ const filesRequest = z.object({
       z.object({
         name: z.string().max(300),
         fileName: z.string().regex(FILE_NAME_PATTERN, "Invalid file reference."),
-        mimeType: z.enum(ACCEPTED_MIME_TYPES),
+        mimeType: z.enum(UPLOAD_MIME_TYPES),
       }),
     )
     .min(1, "Upload at least one file.")
@@ -206,7 +207,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const message = issue?.path.includes("mimeType")
-      ? "StudyForge can read PDFs and photos (PNG, JPG or WEBP). Save other files as a PDF first."
+      ? "StudyForge can read PDFs, Word and PowerPoint files, and photos (PNG, JPG or WEBP). Save other files as a PDF first."
       : (issue?.message ?? "Invalid request.");
     return jsonError(message, 400);
   }
@@ -351,15 +352,21 @@ async function generateFromFiles(request: Request, input: z.infer<typeof filesRe
     }
 
     let total = 0;
+    let textBytes = 0;
     for (const file of uploaded) {
       const size = Number(file.sizeBytes ?? 0);
       total += size;
-      if (!(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.mimeType)) {
-        return early(jsonError("StudyForge can read PDFs and photos (PNG, JPG or WEBP). Save other files as a PDF first.", 400));
+      if (file.mimeType === "text/plain") textBytes += size;
+      if (!(UPLOAD_MIME_TYPES as readonly string[]).includes(file.mimeType)) {
+        return early(jsonError("StudyForge can read PDFs, Word and PowerPoint files, and photos (PNG, JPG or WEBP). Save other files as a PDF first.", 400));
       }
       if (size > MAX_FILE_BYTES) {
         return early(jsonError(`Each file must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`, 413));
       }
+    }
+    // Text costs far more to read per megabyte than a PDF or photo, so it keeps the text limit.
+    if (textBytes > MAX_TEXT_FILE_BYTES) {
+      return early(jsonError("There's too much text for one kit. Choose fewer slides or a shorter document.", 413));
     }
     if (total > MAX_TOTAL_BYTES) {
       return early(jsonError(`These files are too big together. The most is ${MAX_TOTAL_BYTES / 1024 / 1024} MB in total.`, 413));

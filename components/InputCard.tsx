@@ -19,20 +19,24 @@ import {
   MAX_FILES,
   MAX_PAGES,
   MAX_PASTE_CHARS,
+  MAX_TEXT_CHARS,
   MAX_TOTAL_BYTES,
   type DetailLevel,
   type KitStyle,
 } from "@/lib/schema";
 import { KitOptionsPanel } from "@/components/KitOptionsPanel";
 import { LOCALE } from "@/lib/locale";
+import { hasEnoughText, isOldOffice, officeKind, officeText, readOffice } from "@/lib/office-text";
 
 export type PendingFile = {
   id: string;
   file: File;
   previewUrl: string | null;
-  /** PDFs only: page count; undefined while counting, null if it couldn't be read. */
+  /** PDFs: page count; undefined while counting, null if it couldn't be read. PowerPoint: slide count. */
   pages?: number | null;
-  /** PDFs only: chosen page range (1-based, either order while typing). */
+  /** Word and PowerPoint: the text, one part per slide; undefined while it's being read. */
+  parts?: string[];
+  /** PDFs and PowerPoint: chosen page or slide range (1-based, either order while typing). */
   from: number;
   to: number;
 };
@@ -46,6 +50,18 @@ export const MIN_TEXT_CHARS = 80;
 export const CREATE_LABEL = "Create my free study kit";
 
 const isPdf = (f: PendingFile) => f.file.type === "application/pdf";
+export const isOffice = (f: PendingFile) => officeKind(f.file.name) !== null;
+
+/** The text of a Word document, or of the chosen slides. */
+export function chosenText(f: PendingFile) {
+  const kind = officeKind(f.file.name);
+  if (!kind || !f.parts) return "";
+  const { from, to } = pageRange(f);
+  return officeText(f.parts, kind, from, to);
+}
+
+/** Word and PowerPoint text chosen in all. */
+const officeChars = (files: PendingFile[]) => files.reduce((sum, f) => sum + chosenText(f).length, 0);
 
 /** The chosen range, ordered and clamped to the document. */
 export function pageRange(f: PendingFile) {
@@ -56,14 +72,20 @@ export function pageRange(f: PendingFile) {
   return { from: Math.min(a, b), to: Math.max(a, b) };
 }
 
-/** Pages this generation would read: each image counts as one. */
+/** Pages this generation would read: each image counts as one. Word and PowerPoint count by their text instead. */
 export function selectedPages(files: PendingFile[]) {
   return files.reduce((sum, f) => {
+    if (isOffice(f)) return sum;
     if (!isPdf(f) || typeof f.pages !== "number") return sum + 1;
     const { from, to } = pageRange(f);
     return sum + (to - from + 1);
   }, 0);
 }
+
+const COUNTING = "Counting PDF pages...";
+const READING = "Reading your file...";
+/** Room left for each file's name when several are joined (see prepareFiles in StudyStudio). */
+const MAX_OFFICE_CHARS = MAX_TEXT_CHARS - 4_000;
 
 /** Whether the inputs are ready to send, and if not, why. */
 export function inputProblem(mode: InputMode, files: PendingFile[], text: string): string | null {
@@ -75,7 +97,13 @@ export function inputProblem(mode: InputMode, files: PendingFile[], text: string
     return null;
   }
   if (files.length === 0) return "Add a file to get started.";
-  if (files.some((f) => isPdf(f) && f.pages === undefined)) return "Counting PDF pages...";
+  if (files.some((f) => isPdf(f) && f.pages === undefined)) return COUNTING;
+  if (files.some((f) => isOffice(f) && !f.parts)) return READING;
+  if (officeChars(files) > MAX_OFFICE_CHARS) {
+    return files.some((f) => (f.pages ?? 0) > 1 && isOffice(f))
+      ? "That's too much text for one kit. Choose fewer slides."
+      : "That's too much text for one kit. Copy the part you need into Paste text instead.";
+  }
   const pages = selectedPages(files);
   if (pages > MAX_PAGES) return `Choose at most ${MAX_PAGES} pages per kit (${pages} selected).`;
   return null;
@@ -100,8 +128,22 @@ type Props = {
   error: string | null;
 };
 
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp," + ACCEPTED_MIME_TYPES.join(",");
-const FORMATS = ["PDF", "JPG", "PNG", "WEBP"];
+const ACCEPT = ".pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp," + ACCEPTED_MIME_TYPES.join(",");
+const FORMATS = ["PDF", "WORD", "POWERPOINT", "JPG", "PNG", "WEBP"];
+
+/** The most slides from the start whose text still fits in one kit (at least one). */
+function slidesThatFit(parts: string[], room: number) {
+  let to = parts.length;
+  while (to > 1 && officeText(parts, "powerpoint", 1, to).length > room) to--;
+  return to;
+}
+
+/** What a file is, in a word: phones and computers without Office give Word files no type. */
+function formatName(file: File) {
+  const kind = officeKind(file.name);
+  if (kind) return kind === "word" ? "Word" : "PowerPoint";
+  return file.type === "application/pdf" ? "PDF" : file.type.split("/")[1].toUpperCase();
+}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -183,13 +225,60 @@ export function InputCard({
     };
   }, [files]);
 
+  // Read newly added Word and PowerPoint files here in the browser. One with nothing to read is
+  // taken off the list with the reason, so it never reaches the AI.
+  useEffect(() => {
+    const pending = files.filter((f) => isOffice(f) && !f.parts);
+    if (pending.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      for (const target of pending) {
+        const { name } = target.file;
+        const kind = officeKind(name)!;
+        let parts: string[] | null = null;
+        let trouble = "";
+        try {
+          const office = await readOffice(new Uint8Array(await target.file.arrayBuffer()), kind);
+          if (hasEnoughText(office, kind)) parts = office.parts;
+          else
+            trouble = `${name} has very little text: its content may be in pictures, which can't be read from ${
+              kind === "word" ? "Word" : "PowerPoint"
+            } files. Save it as a PDF and add that instead.`;
+        } catch {
+          trouble = `${name} couldn't be opened. If it has a password, remove it, or save the file as a PDF and add that instead.`;
+        }
+        if (cancelled) return;
+        const current = filesRef.current;
+        if (!current.some((f) => f.id === target.id)) continue;
+        if (!parts) {
+          setNotice(trouble);
+          changeRef.current(current.filter((f) => f.id !== target.id));
+          return; // the shorter list starts this again for any file still waiting
+        }
+        const read = parts;
+        const room = MAX_OFFICE_CHARS - officeChars(current);
+        changeRef.current(
+          current.map((f) =>
+            f.id === target.id
+              ? { ...f, parts: read, pages: read.length, from: 1, to: kind === "word" ? 1 : slidesThatFit(read, room) }
+              : f,
+          ),
+        );
+        return;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [files]);
+
   const totalBytes = files.reduce((s, f) => s + f.file.size, 0);
   const pagesSelected = selectedPages(files);
   const problem = inputProblem(mode, files, text);
   const textLength = text.length;
   const trimmedLength = text.trim().length;
   const started = mode === "text" ? text.length > 0 : files.length > 0;
-  const counting = problem === "Counting PDF pages...";
+  const counting = problem === COUNTING || problem === READING;
 
   function addFiles(list: FileList | File[]) {
     const incoming = Array.from(list);
@@ -198,8 +287,14 @@ export function InputCard({
     let total = totalBytes;
 
     for (const file of incoming) {
-      if (!(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.type)) {
-        problems.push(`${file.name} isn't a PDF or an image (PNG, JPG, WEBP). Save slides or documents as a PDF first.`);
+      if (isOldOffice(file.name)) {
+        problems.push(
+          `${file.name} is in an older format. Open it and save it as ${/ppt$/i.test(file.name) ? ".pptx" : ".docx"} or PDF, then add it again.`,
+        );
+        continue;
+      }
+      if (!officeKind(file.name) && !(ACCEPTED_MIME_TYPES as readonly string[]).includes(file.type)) {
+        problems.push(`${file.name} isn't a PDF, Word, PowerPoint or image file (PNG, JPG, WEBP). Save it as a PDF first.`);
         continue;
       }
       if (file.size > MAX_FILE_BYTES) {
@@ -385,7 +480,7 @@ export function InputCard({
               ))}
             </span>
             <span>
-              Up to {MAX_PAGES} pages · {formatBytes(MAX_FILE_BYTES)} per file
+              Up to {MAX_PAGES} PDF pages or photos · {formatBytes(MAX_FILE_BYTES)} per file
             </span>
           </div>
 
@@ -400,6 +495,7 @@ export function InputCard({
               {files.map((f) => {
                 const { id, file, previewUrl, pages } = f;
                 const range = pageRange(f);
+                const slides = officeKind(file.name) === "powerpoint";
                 return (
                   <li key={id} className="fade-in rounded-xl border border-line bg-bg/60 p-2.5">
                     <div className="flex items-center gap-3">
@@ -418,7 +514,16 @@ export function InputCard({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{file.name}</p>
                         <p className="flex items-center gap-1 text-xs text-muted">
-                          {isPdf(f) ? "PDF" : file.type.split("/")[1].toUpperCase()} · {formatBytes(file.size)}
+                          {formatName(file)} · {formatBytes(file.size)}
+                          {isOffice(f) &&
+                            (!f.parts ? (
+                              <>
+                                {" "}
+                                · <LoaderCircle className="size-3 animate-spin" aria-hidden /> reading
+                              </>
+                            ) : (
+                              `${slides ? ` · ${pages} slide${pages === 1 ? "" : "s"}` : ""} · text only`
+                            ))}
                           {isPdf(f) &&
                             (pages === undefined ? (
                               <>
@@ -441,9 +546,9 @@ export function InputCard({
                         <X className="size-4" />
                       </button>
                     </div>
-                    {isPdf(f) && typeof pages === "number" && pages > 1 && (
+                    {(isPdf(f) || slides) && typeof pages === "number" && pages > 1 && (
                       <div className="mt-2.5 flex items-center gap-2 border-t border-line pt-2.5 text-xs text-muted">
-                        <span>Pages</span>
+                        <span>{slides ? "Slides" : "Pages"}</span>
                         <input
                           type="number"
                           inputMode="numeric"
@@ -453,7 +558,7 @@ export function InputCard({
                           disabled={loading}
                           onChange={(e) => setRange(id, "from", e.target.value)}
                           onBlur={() => onFilesChange(files.map((x) => (x.id === id ? { ...x, ...range } : x)))}
-                          aria-label={`First page of ${file.name}`}
+                          aria-label={`First ${slides ? "slide" : "page"} of ${file.name}`}
                           className="h-9 w-16 rounded-lg border border-line bg-surface px-2 text-sm text-ink tabular-nums"
                         />
                         <span>to</span>
@@ -466,7 +571,7 @@ export function InputCard({
                           disabled={loading}
                           onChange={(e) => setRange(id, "to", e.target.value)}
                           onBlur={() => onFilesChange(files.map((x) => (x.id === id ? { ...x, ...range } : x)))}
-                          aria-label={`Last page of ${file.name}`}
+                          aria-label={`Last ${slides ? "slide" : "page"} of ${file.name}`}
                           className="h-9 w-16 rounded-lg border border-line bg-surface px-2 text-sm text-ink tabular-nums"
                         />
                         <span className="ml-auto tabular-nums">
@@ -482,8 +587,15 @@ export function InputCard({
                   pagesSelected > MAX_PAGES ? "font-medium text-bad" : "text-muted"
                 }`}
               >
-                {files.length} file{files.length === 1 ? "" : "s"} · {pagesSelected} / {MAX_PAGES} pages
+                {files.length} file{files.length === 1 ? "" : "s"}
+                {files.some((f) => !isOffice(f)) && ` · ${pagesSelected} / ${MAX_PAGES} pages`}
               </li>
+              {files.some(isOffice) && (
+                <li className="px-1 text-xs text-muted">
+                  Pictures in Word and PowerPoint files aren&apos;t read. If they matter, save the file as a PDF and add
+                  that instead.
+                </li>
+              )}
               {files.length < MAX_FILES && <li>{dropZone(true)}</li>}
             </ul>
           )}
