@@ -9,11 +9,13 @@ import {
   Flag,
   Keyboard,
   Layers,
+  PencilLine,
   RotateCcw,
 } from "lucide-react";
 import type { Flashcard } from "@/lib/schema";
 import { recordCardReview, removeFlashcard, toggleReview, type SavedKit } from "@/lib/store";
 import { noteRatingActivity, requestRatingPrompt, setStudying } from "@/lib/rating-prompt";
+import { setTypeAnswers, useTypeAnswers } from "@/lib/type-answers";
 import { ReportProblem } from "./ReportProblem";
 import { FormattedText } from "./FormattedText";
 import {
@@ -131,7 +133,7 @@ function MasteryMeter({ saved, dueCount }: { saved: SavedKit; dueCount: number }
   );
 }
 
-/* ---------------- due session: flip, then rate ---------------- */
+/* ---------------- due session: flip (or type an answer), then rate ---------------- */
 
 const RATINGS: { rating: Rating; label: string; key: string; style: string }[] = [
   {
@@ -172,6 +174,9 @@ function DueSession({
   const [queue, setQueue] = useState(initialQueue);
   const [reviewed, setReviewed] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const typeAnswers = useTypeAnswers();
+  // The keyboard opens by itself only once the student is typing: not when the tab first opens.
+  const [focusAnswer, setFocusAnswer] = useState(false);
 
   const card = cards.find((c) => c.id === queue[0]);
   const box = card ? (saved.srs?.[card.id]?.box ?? 0) : 0;
@@ -205,6 +210,8 @@ function DueSession({
     const onKey = (e: KeyboardEvent) => {
       if (typing(e) || !card) return;
       if (e.key === " " || e.code === "Space") {
+        // A typed answer stays on screen until it's rated, so there's nothing to flip.
+        if (typeAnswers) return;
         e.preventDefault();
         setFlipped((f) => !f);
       } else if (flipped) {
@@ -217,7 +224,7 @@ function DueSession({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [card, flipped, rate]);
+  }, [card, flipped, rate, typeAnswers]);
 
   if (!card) {
     const stillDue = dueCards(cards, saved.srs, today, saved.exam?.date).length;
@@ -273,13 +280,52 @@ function DueSession({
         />
       </div>
 
-      <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={typeAnswers}
+        onClick={() => {
+          setFocusAnswer(!typeAnswers);
+          setTypeAnswers(!typeAnswers);
+        }}
+        className="mt-3 flex min-h-11 items-center gap-2 text-sm text-muted transition hover:text-ink"
+      >
+        <PencilLine className="size-4" />
+        Type my answers
+        <span
+          aria-hidden
+          className={`flex h-5 w-9 items-center rounded-full border p-0.5 transition ${
+            typeAnswers ? "justify-end border-accent bg-accent" : "justify-start border-muted bg-surface-2"
+          }`}
+        >
+          <span className={`size-3.5 rounded-full ${typeAnswers ? "bg-accent-ink" : "bg-muted"}`} />
+        </span>
+      </button>
+
+      {typeAnswers ? (
+        <TypedCard
+          // A fresh, empty box for every card, including one that comes straight back after "Again".
+          key={`${card.id}-${reviewed}`}
+          card={card}
+          revealed={flipped}
+          autoFocus={focusAnswer}
+          onReveal={() => {
+            setFocusAnswer(true);
+            setFlipped(true);
+          }}
+        />
+      ) : (
+        <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+      )}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
         <FlagButton kitId={saved.id} cardId={card.id} flagged={flagged} />
         {!flipped ? (
           <button
-            onClick={() => setFlipped(true)}
+            onClick={() => {
+              if (typeAnswers) setFocusAnswer(true);
+              setFlipped(true);
+            }}
             className="min-h-11 rounded-lg bg-accent px-5 text-sm font-medium text-accent-ink transition hover:opacity-90"
           >
             Show answer
@@ -317,13 +363,90 @@ function DueSession({
 
       <p className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted pointer-coarse:hidden">
         <Keyboard className="size-3.5" />
-        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">Space</kbd> flip
+        <kbd className="rounded border border-line bg-surface px-1.5 font-mono">{typeAnswers ? "Enter" : "Space"}</kbd>{" "}
+        {typeAnswers ? "show answer" : "flip"}
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">1</kbd>
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">2</kbd>
         <kbd className="rounded border border-line bg-surface px-1.5 font-mono">3</kbd> again /
         good / easy
       </p>
     </>
+  );
+}
+
+/** Long enough for any flashcard answer; just stops a huge paste. */
+const MAX_ANSWER_CHARS = 1000;
+
+/**
+ * Answer from memory, then compare with the back of the card. Nothing is marked or saved: the
+ * student rates themselves with the usual buttons.
+ */
+function TypedCard({
+  card,
+  revealed,
+  autoFocus,
+  onReveal,
+}: {
+  card: Flashcard;
+  revealed: boolean;
+  autoFocus: boolean;
+  onReveal: () => void;
+}) {
+  const [answer, setAnswer] = useState("");
+  const result = useRef<HTMLDivElement>(null);
+
+  // The box the student was typing in is gone: move to the answer, so it's in view and read out.
+  useEffect(() => {
+    if (revealed) result.current?.focus();
+  }, [revealed]);
+
+  return (
+    <div className="mt-3 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+      <span className="text-xs font-medium uppercase tracking-wider text-muted">Question</span>
+      <p className="mt-2 text-lg leading-relaxed font-medium wrap-anywhere">
+        <FormattedText text={card.front} />
+      </p>
+      {revealed ? (
+        <div ref={result} tabIndex={-1} className="mt-4 grid gap-3 outline-none sm:grid-cols-2">
+          <div className="rounded-xl border border-line bg-bg/60 p-4">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted">Your answer</span>
+            {answer.trim() ? (
+              <p className="mt-2 leading-relaxed whitespace-pre-wrap wrap-anywhere">{answer.trim()}</p>
+            ) : (
+              <p className="mt-2 leading-relaxed text-muted">You left this blank.</p>
+            )}
+          </div>
+          <div className="rounded-xl border border-accent/40 bg-accent-soft p-4">
+            <span className="text-xs font-medium uppercase tracking-wider text-accent">Answer</span>
+            <p className="mt-2 leading-relaxed wrap-anywhere">
+              <FormattedText text={card.back} />
+            </p>
+          </div>
+          <p className="text-sm text-muted sm:col-span-2">Compare the two, then choose how well you knew it.</p>
+        </div>
+      ) : (
+        // 16px text: iPhones zoom the page in on anything smaller.
+        <textarea
+          aria-label="Your answer"
+          dir="auto"
+          rows={3}
+          autoFocus={autoFocus}
+          value={answer}
+          maxLength={MAX_ANSWER_CHARS}
+          onChange={(e) => setAnswer(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter also confirms a word on Chinese, Japanese and Korean keyboards: that isn't "done".
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              onReveal();
+            }
+          }}
+          enterKeyHint="done"
+          placeholder="Type what you remember…"
+          className="mt-4 block w-full resize-none rounded-xl border border-line bg-bg/60 p-3 text-base outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/30"
+        />
+      )}
+    </div>
   );
 }
 

@@ -24,7 +24,7 @@ export default function AboutPage() {
           <strong>Summary</strong>: an overview, key takeaways and a glossary of terms.
         </li>
         <li>
-          <strong>Flashcards</strong>: flip cards with spaced repetition, so each card comes back when it&apos;s due.
+          <strong>Flashcards</strong>: flip cards or type your answers, with spaced repetition so each card comes back when it&apos;s due.
         </li>
         <li>
           <strong>Practice exam</strong>: a quiz that saves your score and puts missed questions in a review pile.
