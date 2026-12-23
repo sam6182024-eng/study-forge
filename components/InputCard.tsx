@@ -20,6 +20,7 @@ import {
   MAX_PAGES,
   MAX_PASTE_CHARS,
   MAX_TEXT_CHARS,
+  MAX_TEXT_PAGES,
   MAX_TOTAL_BYTES,
   type DetailLevel,
   type KitStyle,
@@ -34,6 +35,8 @@ export type PendingFile = {
   previewUrl: string | null;
   /** PDFs: page count; undefined while counting, null if it couldn't be read. PowerPoint: slide count. */
   pages?: number | null;
+  /** PDFs: whether the pages have text of their own, rather than being scans. */
+  hasText?: boolean;
   /** Word and PowerPoint: the text, one part per slide; undefined while it's being read. */
   parts?: string[];
   /** PDFs and PowerPoint: chosen page or slide range (1-based, either order while typing). */
@@ -82,6 +85,12 @@ export function selectedPages(files: PendingFile[]) {
   }, 0);
 }
 
+/** The most pages these files can use: fewer once any has to be read as a picture. */
+export function pageLimit(files: PendingFile[]) {
+  const pictures = files.some((f) => !isOffice(f) && !(isPdf(f) && (f.pages === undefined || f.hasText)));
+  return pictures ? MAX_PAGES : MAX_TEXT_PAGES;
+}
+
 const COUNTING = "Counting PDF pages...";
 const READING = "Reading your file...";
 /** Room left for each file's name when several are joined (see prepareFiles in StudyStudio). */
@@ -105,7 +114,12 @@ export function inputProblem(mode: InputMode, files: PendingFile[], text: string
       : "That's too much text for one kit. Copy the part you need into Paste text instead.";
   }
   const pages = selectedPages(files);
-  if (pages > MAX_PAGES) return `Choose at most ${MAX_PAGES} pages per kit (${pages} selected).`;
+  const limit = pageLimit(files);
+  if (pages > limit) {
+    return limit === MAX_PAGES
+      ? `Kits with photos or scanned pages can use up to ${MAX_PAGES} pages (${pages} selected).`
+      : `Choose at most ${MAX_TEXT_PAGES} pages per kit (${pages} selected).`;
+  }
   return null;
 }
 
@@ -205,18 +219,17 @@ export function InputCard({
     if (pending.length === 0) return;
     let cancelled = false;
     void (async () => {
-      const { pdfPageCount } = await import("@/lib/pdf-client");
+      const { pdfInfo } = await import("@/lib/pdf-client");
       for (const target of pending) {
-        const pages = await pdfPageCount(target.file);
+        const { pages, hasText } = await pdfInfo(target.file);
         if (cancelled) return;
         const current = filesRef.current;
         if (!current.some((f) => f.id === target.id)) continue;
         const others = selectedPages(current.filter((f) => f.id !== target.id && f.pages !== undefined));
-        const budget = Math.max(1, MAX_PAGES - others);
+        const counted = current.map((f) => (f.id === target.id ? { ...f, pages, hasText } : f));
+        const budget = Math.max(1, pageLimit(counted) - others);
         changeRef.current(
-          current.map((f) =>
-            f.id === target.id ? { ...f, pages, from: 1, to: pages ? Math.min(pages, budget) : 1 } : f,
-          ),
+          counted.map((f) => (f.id === target.id ? { ...f, from: 1, to: pages ? Math.min(pages, budget) : 1 } : f)),
         );
       }
     })();
@@ -480,7 +493,7 @@ export function InputCard({
               ))}
             </span>
             <span>
-              Up to {MAX_PAGES} PDF pages or photos · {formatBytes(MAX_FILE_BYTES)} per file
+              Up to {MAX_TEXT_PAGES} PDF pages, or {MAX_PAGES} photos or scanned pages
             </span>
           </div>
 
@@ -584,11 +597,11 @@ export function InputCard({
               })}
               <li
                 className={`px-1 text-right text-xs tabular-nums ${
-                  pagesSelected > MAX_PAGES ? "font-medium text-bad" : "text-muted"
+                  pagesSelected > pageLimit(files) ? "font-medium text-bad" : "text-muted"
                 }`}
               >
                 {files.length} file{files.length === 1 ? "" : "s"}
-                {files.some((f) => !isOffice(f)) && ` · ${pagesSelected} / ${MAX_PAGES} pages`}
+                {files.some((f) => !isOffice(f)) && ` · ${pagesSelected} / ${pageLimit(files)} pages`}
               </li>
               {files.some(isOffice) && (
                 <li className="px-1 text-xs text-muted">

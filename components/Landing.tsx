@@ -20,7 +20,7 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import { MAX_FILE_BYTES, MAX_FILES, MAX_PAGES, MAX_PASTE_CHARS } from "@/lib/schema";
+import { MAX_FILE_BYTES, MAX_FILES, MAX_PAGES, MAX_PASTE_CHARS, MAX_TEXT_PAGES } from "@/lib/schema";
 import { SAMPLE_KIT } from "@/lib/sample-kit";
 import { previewPlan, type PlanDay } from "@/lib/plan-preview";
 import { useToday } from "@/lib/srs";
@@ -551,7 +551,7 @@ function faqItems(kitsPerHour: number): { q: string; a: React.ReactNode; id?: st
     },
     {
       q: "What file types are supported?",
-      a: `PDFs, Word documents (.docx), PowerPoint slides (.pptx) and photos in PNG, JPG or WEBP. Each kit can use up to ${MAX_FILES} files and ${MAX_PAGES} PDF pages or photos, with files up to ${MB(MAX_FILE_BYTES)} each. You can also paste up to ${MAX_PASTE_CHARS.toLocaleString(LOCALE)} characters of text. Only the text of Word and PowerPoint files is read: if the pictures matter, save the file as a PDF first. Older .doc and .ppt files need saving as .docx, .pptx or PDF.`,
+      a: `PDFs, Word documents (.docx), PowerPoint slides (.pptx) and photos in PNG, JPG or WEBP. Each kit can use up to ${MAX_FILES} files and ${MAX_TEXT_PAGES} PDF pages (${MAX_PAGES} if any are photos or scans), with files up to ${MB(MAX_FILE_BYTES)} each. You can also paste up to ${MAX_PASTE_CHARS.toLocaleString(LOCALE)} characters of text. Only the text of Word and PowerPoint files is read: if the pictures matter, save the file as a PDF first. Older .doc and .ppt files need saving as .docx, .pptx or PDF.`,
     },
     {
       q: "Can I upload handwritten notes?",

@@ -32,20 +32,50 @@ async function openPdf(file: File) {
   return { doc, close: () => void task.destroy() };
 }
 
-/** Number of pages, or null if pdf.js can't open it (e.g. password-protected). */
-export async function pdfPageCount(file: File): Promise<number | null> {
-  try {
-    const { doc, close } = await openPdf(file);
-    const pages = doc.numPages;
-    close();
-    return pages;
-  } catch {
-    return null;
-  }
-}
-
 /** Below this many characters per page on average, treat the PDF as scanned. */
 const MIN_CHARS_PER_PAGE = 120;
+/** Pages looked at to tell a PDF with text from a scanned one, spread through the document. */
+const SAMPLE_PAGES = 6;
+
+type PdfDocument = Awaited<ReturnType<typeof openPdf>>["doc"];
+
+async function pageText(doc: PdfDocument, n: number) {
+  const page = await doc.getPage(n);
+  const content = await page.getTextContent();
+  let text = "";
+  for (const item of content.items) {
+    if (!("str" in item)) continue;
+    text += item.str + (item.hasEOL ? "\n" : " ");
+  }
+  page.cleanup();
+  return text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * Number of pages, or null if pdf.js can't open it (e.g. password-protected), and whether the
+ * pages seem to have text of their own rather than being scans. The text of the chosen pages has
+ * the final say when the kit is made.
+ */
+export async function pdfInfo(file: File): Promise<{ pages: number | null; hasText: boolean }> {
+  try {
+    const { doc, close } = await openPdf(file);
+    try {
+      const pages = doc.numPages;
+      const looked = Math.min(pages, SAMPLE_PAGES);
+      let chars = 0;
+      try {
+        for (let i = 0; i < looked; i++) chars += (await pageText(doc, 1 + Math.floor((i * pages) / looked))).length;
+      } catch {
+        chars = 0; // a page that can't be read: treat it as a scan
+      }
+      return { pages, hasText: chars >= MIN_CHARS_PER_PAGE * looked };
+    } finally {
+      close();
+    }
+  } catch {
+    return { pages: null, hasText: false };
+  }
+}
 
 /**
  * Text of pages `from`..`to` (1-based, inclusive), or null when the PDF has
@@ -56,15 +86,7 @@ export async function extractPdfText(file: File, from: number, to: number): Prom
   try {
     const pages: string[] = [];
     for (let n = from; n <= Math.min(to, doc.numPages); n++) {
-      const page = await doc.getPage(n);
-      const content = await page.getTextContent();
-      let text = "";
-      for (const item of content.items) {
-        if (!("str" in item)) continue;
-        text += item.str + (item.hasEOL ? "\n" : " ");
-      }
-      pages.push(text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim());
-      page.cleanup();
+      pages.push(await pageText(doc, n));
     }
     const chars = pages.reduce((sum, p) => sum + p.length, 0);
     if (chars < MIN_CHARS_PER_PAGE * pages.length) return null;

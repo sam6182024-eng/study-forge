@@ -34,7 +34,7 @@ import { initFake429FromUrl } from "@/lib/dev-fake-429";
 import { Header } from "./Header";
 import { FormattedText } from "./FormattedText";
 import { ApiKeyFallback, RateLimitCountdown, type FallbackReason } from "./RateLimitPanel";
-import { chosenText, InputCard, inputProblem, isOffice, pageRange, type InputMode, type PendingFile } from "./InputCard";
+import { chosenText, InputCard, inputProblem, isOffice, pageRange, selectedPages, type InputMode, type PendingFile } from "./InputCard";
 import { HeroCopy, LandingSections, StickyCta } from "./Landing";
 import { showToast } from "./Toast";
 import { LOADING_STEPS, Workspace, WorkspaceSkeleton, type TabId, type UploadProgress } from "./Workspace";
@@ -108,8 +108,16 @@ async function prepareFiles(files: PendingFile[]): Promise<PreparedFiles> {
       texts.push(files.length > 1 ? `=== ${names[texts.length]} ===\n${text}` : text);
     }
     const joined = texts.join("\n\n");
-    if (texts.length === files.length && joined.length <= MAX_TEXT_CHARS) {
-      return { kind: "text", text: joined, names };
+    const readable = texts.length === files.length;
+    if (readable && joined.length <= MAX_TEXT_CHARS) return { kind: "text", text: joined, names };
+    // Gemini can read these pages itself, but only as many as any other pictures.
+    const chosen = selectedPages(files);
+    if (chosen > MAX_PAGES) {
+      throw new Error(
+        readable
+          ? `These pages have too much text for one kit. Choose about ${Math.floor((chosen * MAX_TEXT_CHARS) / joined.length)} pages, then press Create again.`
+          : `Some of these pages are scans, which take longer to read. Choose up to ${MAX_PAGES} pages, then press Create again.`,
+      );
     }
   }
   const prepared = await Promise.all(
@@ -543,7 +551,11 @@ export function StudyStudio({ accounts = false, kitsPerHour = 6 }: { accounts?: 
         const changed =
           next.length !== files.length ||
           next.some((f, i) => f.id !== files[i]?.id || f.from !== files[i].from || f.to !== files[i].to);
-        if (changed) dropUploads();
+        if (changed) {
+          dropUploads();
+          // It was about the files as they were.
+          setError(null);
+        }
         setFiles(next);
       }}
       text={text}

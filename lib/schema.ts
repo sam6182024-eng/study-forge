@@ -382,8 +382,10 @@ export const MAX_FILES = 10;
 /** Longest text a student can paste. */
 export const MAX_PASTE_CHARS = 15_000;
 /** Longest text the API accepts (text extracted from PDF pages, Word documents and slides). */
-export const MAX_TEXT_CHARS = 60_000;
+export const MAX_TEXT_CHARS = 100_000;
 /** The same limit for text sent as a file: up to 4 bytes a character. */
 export const MAX_TEXT_FILE_BYTES = MAX_TEXT_CHARS * 4;
-/** Most PDF pages (plus images, one page each) per generation. */
+/** Most pages per kit when any have to be read as pictures: photos (one page each) and scanned PDFs. */
 export const MAX_PAGES = 15;
+/** Most pages per kit when every PDF has text the browser can read, which costs far less. */
+export const MAX_TEXT_PAGES = 30;
